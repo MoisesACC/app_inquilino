@@ -59,7 +59,7 @@ export const ReportarIncidencia: React.FC<ReportarIncidenciaProps> = ({ contrato
         throw new Error('Debe completar el titulo y la descripcion');
       }
 
-      let fotoUrl = null;
+      let fotoPath: string | null = null;
 
       if (selectedFile) {
         const filePath = `${userId}/${Date.now()}_incidencia.webp`;
@@ -72,11 +72,7 @@ export const ReportarIncidencia: React.FC<ReportarIncidenciaProps> = ({ contrato
 
         if (storageError) throw storageError;
 
-        const { data: { publicUrl } } = supabase.storage
-          .from('fotos-incidencias')
-          .getPublicUrl(filePath);
-
-        fotoUrl = publicUrl;
+        fotoPath = filePath;
       }
 
       const { error: dbError } = await supabase.from('incidencias').insert({
@@ -84,7 +80,7 @@ export const ReportarIncidencia: React.FC<ReportarIncidenciaProps> = ({ contrato
         inquilino_id: userId,
         titulo: titulo.trim(),
         descripcion: descripcion.trim(),
-        foto_url: fotoUrl,
+        foto_url: fotoPath,
         estado: 'REPORTADO',
       });
 

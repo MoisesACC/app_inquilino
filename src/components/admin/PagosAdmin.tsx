@@ -3,13 +3,27 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { Pago, Contrato, Cuarto, Perfil } from '../../types/database';
 import { formatCurrency, formatDate, generateWhatsAppReminderUrl } from '../../utils/formatters';
+import { getSignedStorageUrl } from '../../utils/storage';
 import { Badge } from '../Badge';
 import { Check, X, Eye, MessageSquare, Plus } from 'lucide-react';
 
 export const PagosAdmin: React.FC = () => {
   const queryClient = useQueryClient();
   const [comprobanteModalUrl, setComprobanteModalUrl] = useState<string | null>(null);
+  const [loadingComprobanteId, setLoadingComprobanteId] = useState<string | null>(null);
   const [showManualPagoModal, setShowManualPagoModal] = useState(false);
+
+  const handleVerComprobante = async (pagoId: string, storedPath: string) => {
+    try {
+      setLoadingComprobanteId(pagoId);
+      const signedUrl = await getSignedStorageUrl('comprobantes-yape', storedPath);
+      setComprobanteModalUrl(signedUrl);
+    } catch {
+      alert('No se pudo cargar el comprobante de pago.');
+    } finally {
+      setLoadingComprobanteId(null);
+    }
+  };
 
   // Estados para nuevo pago manual en efectivo
   const [contratoIdManual, setContratoIdManual] = useState('');
@@ -234,12 +248,13 @@ export const PagosAdmin: React.FC = () => {
                   <div className="flex items-center gap-2 self-end sm:self-center">
                     {pago.comprobante_url && (
                       <button
-                        onClick={() => setComprobanteModalUrl(pago.comprobante_url)}
+                        onClick={() => handleVerComprobante(pago.id, pago.comprobante_url!)}
+                        disabled={loadingComprobanteId === pago.id}
                         title="Ver captura de Yape"
-                        className="inline-flex items-center gap-1 text-xs border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-750 text-zinc-800 dark:text-zinc-200 px-2.5 py-1.5 rounded-lg transition-colors font-medium"
+                        className="inline-flex items-center gap-1 text-xs border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-750 text-zinc-800 dark:text-zinc-200 px-2.5 py-1.5 rounded-lg transition-colors font-medium disabled:opacity-50"
                       >
                         <Eye className="w-3.5 h-3.5 stroke-[1.75]" />
-                        Ver captura
+                        {loadingComprobanteId === pago.id ? 'Cargando...' : 'Ver captura'}
                       </button>
                     )}
 

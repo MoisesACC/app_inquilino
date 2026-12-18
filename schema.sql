@@ -311,21 +311,21 @@ VALUES
     (
         'comprobantes-yape', 
         'comprobantes-yape', 
-        true, 
+        false, 
         524288, 
         ARRAY['image/webp', 'image/jpeg', 'image/png']
     ),
     (
         'fotos-incidencias', 
         'fotos-incidencias', 
-        true, 
+        false, 
         524288, 
         ARRAY['image/webp', 'image/jpeg', 'image/png']
     )
 ON CONFLICT (id) DO UPDATE SET
     file_size_limit = EXCLUDED.file_size_limit,
     allowed_mime_types = EXCLUDED.allowed_mime_types,
-    public = true;
+    public = EXCLUDED.public;
 
 -- Politicas de Storage para COMPROBANTES-YAPE
 DROP POLICY IF EXISTS "comprobantes_insert_propia_carpeta" ON storage.objects;
