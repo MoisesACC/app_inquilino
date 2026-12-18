@@ -71,10 +71,6 @@ export const SubirPagoYape: React.FC<SubirPagoYapeProps> = ({ contrato, userId }
 
       if (storageError) throw storageError;
 
-      const { data: { publicUrl } } = supabase.storage
-        .from('comprobantes-yape')
-        .getPublicUrl(filePath);
-
       const { error: dbError } = await supabase.from('pagos').insert({
         contrato_id: contrato.id,
         inquilino_id: userId,
@@ -84,7 +80,7 @@ export const SubirPagoYape: React.FC<SubirPagoYapeProps> = ({ contrato, userId }
         monto_total: montoTotal,
         metodo_pago: 'YAPE',
         estado: 'EN_REVISION',
-        comprobante_url: publicUrl,
+        comprobante_url: filePath,
         observaciones: 'Constancia de Yape adjuntada desde el portal',
       });
 

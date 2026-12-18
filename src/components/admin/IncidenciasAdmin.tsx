@@ -3,12 +3,26 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { Incidencia } from '../../types/database';
 import { formatDate } from '../../utils/formatters';
+import { getSignedStorageUrl } from '../../utils/storage';
 import { Badge } from '../Badge';
 import { CheckCircle2, Clock, Eye, X } from 'lucide-react';
 
 export const IncidenciasAdmin: React.FC = () => {
   const queryClient = useQueryClient();
   const [fotoModalUrl, setFotoModalUrl] = useState<string | null>(null);
+  const [loadingFotoId, setLoadingFotoId] = useState<string | null>(null);
+
+  const handleVerFoto = async (incidenciaId: string, storedPath: string) => {
+    try {
+      setLoadingFotoId(incidenciaId);
+      const signedUrl = await getSignedStorageUrl('fotos-incidencias', storedPath);
+      setFotoModalUrl(signedUrl);
+    } catch {
+      alert('No se pudo cargar la fotografia adjunta.');
+    } finally {
+      setLoadingFotoId(null);
+    }
+  };
 
   const { data: incidencias = [], isLoading } = useQuery<Incidencia[]>({
     queryKey: ['incidencias-admin'],
@@ -126,11 +140,12 @@ export const IncidenciasAdmin: React.FC = () => {
               <div className="flex items-center gap-2 self-end md:self-start">
                 {inc.foto_url && (
                   <button
-                    onClick={() => setFotoModalUrl(inc.foto_url)}
-                    className="inline-flex items-center gap-1 text-xs border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-750 text-zinc-800 dark:text-zinc-200 px-2.5 py-1.5 rounded-lg transition-colors font-medium"
+                    onClick={() => handleVerFoto(inc.id, inc.foto_url!)}
+                    disabled={loadingFotoId === inc.id}
+                    className="inline-flex items-center gap-1 text-xs border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-750 text-zinc-800 dark:text-zinc-200 px-2.5 py-1.5 rounded-lg transition-colors font-medium disabled:opacity-50"
                   >
                     <Eye className="w-3.5 h-3.5 stroke-[1.75]" />
-                    Ver foto
+                    {loadingFotoId === inc.id ? 'Cargando...' : 'Ver foto'}
                   </button>
                 )}
 
