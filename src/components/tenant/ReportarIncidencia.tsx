@@ -5,14 +5,15 @@ import { Contrato, Cuarto, Incidencia } from '../../types/database';
 import { compressImage } from '../../utils/compressImage';
 import { formatDate } from '../../utils/formatters';
 import { Badge } from '../Badge';
-import { Upload, Loader2 } from 'lucide-react';
+import { Upload, Loader2, HelpCircle } from 'lucide-react';
 
 interface ReportarIncidenciaProps {
   contrato: Contrato & { cuartos?: Cuarto };
   userId: string;
+  onOpenHelp?: () => void;
 }
 
-export const ReportarIncidencia: React.FC<ReportarIncidenciaProps> = ({ contrato, userId }) => {
+export const ReportarIncidencia: React.FC<ReportarIncidenciaProps> = ({ contrato, userId, onOpenHelp }) => {
   const queryClient = useQueryClient();
   const [titulo, setTitulo] = useState('');
   const [descripcion, setDescripcion] = useState('');
@@ -102,13 +103,25 @@ export const ReportarIncidencia: React.FC<ReportarIncidenciaProps> = ({ contrato
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">
-          Reportar Averia o Desperfecto
-        </h2>
-        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-          Notifique filtraciones, fallas electricas o de cerrajeria con fotografia adjunta
-        </p>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">
+            Reportar Averia o Desperfecto
+          </h2>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+            Notifique filtraciones, fallas electricas o de cerrajeria con fotografia adjunta
+          </p>
+        </div>
+        {onOpenHelp && (
+          <button
+            type="button"
+            onClick={onOpenHelp}
+            className="inline-flex items-center gap-1 text-xs text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-2.5 py-1.5 rounded-lg transition-colors shrink-0"
+          >
+            <HelpCircle className="w-3.5 h-3.5 stroke-[1.75]" />
+            Guia de reporte
+          </button>
+        )}
       </div>
 
       <div className="bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-xl p-5 shadow-xs space-y-4">

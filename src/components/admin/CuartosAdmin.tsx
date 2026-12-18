@@ -4,12 +4,17 @@ import { supabase } from '../../lib/supabase';
 import { Cuarto, Contrato, Perfil } from '../../types/database';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { Badge } from '../Badge';
+import { Modal } from '../ui/Modal';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { useToast } from '../ui/Toast';
 import { Plus, Tv, UserCheck } from 'lucide-react';
 
 export const CuartosAdmin: React.FC = () => {
   const queryClient = useQueryClient();
+  const { showToast } = useToast();
   const [selectedCuarto, setSelectedCuarto] = useState<Cuarto | null>(null);
   const [showModal, setShowModal] = useState(false);
+  const [contratoPorFinalizar, setContratoPorFinalizar] = useState<{ id: string; cuartoNumero: string } | null>(null);
 
   // Formulario nuevo contrato
   const [inquilinoId, setInquilinoId] = useState('');
@@ -248,11 +253,8 @@ export const CuartosAdmin: React.FC = () => {
               <div className="mt-4 pt-3 border-t border-zinc-100 dark:border-zinc-800/80">
                 {estaOcupado && contratoActivo ? (
                   <button
-                    onClick={() => {
-                      if (confirm(`Confirma la finalizacion del contrato para ${cuarto.numero}?`)) {
-                        finalizarContratoMutation.mutate(contratoActivo.id);
-                      }
-                    }}
+                    type="button"
+                    onClick={() => setContratoPorFinalizar({ id: contratoActivo.id, cuartoNumero: cuarto.numero })}
                     disabled={finalizarContratoMutation.isPending}
                     className="w-full text-center text-xs text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 py-1.5 px-3 rounded-md transition-colors border border-rose-200 dark:border-rose-900 font-medium disabled:opacity-50"
                   >
@@ -274,18 +276,19 @@ export const CuartosAdmin: React.FC = () => {
       </div>
 
       {/* Modal para Crear Contrato */}
-      {showModal && selectedCuarto && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/70 p-4 backdrop-blur-xs">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-xl max-w-lg w-full p-5 space-y-4">
-            <div className="border-b border-zinc-200 dark:border-zinc-800 pb-3">
-              <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">
-                Asignar Contrato · {selectedCuarto.numero}
-              </h3>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                Piso {selectedCuarto.piso} · Tarifa referencial: {formatCurrency(selectedCuarto.precio_base)}
-              </p>
-            </div>
-
+      <Modal
+        open={Boolean(showModal && selectedCuarto)}
+        onClose={() => setShowModal(false)}
+        title={`Asignar Contrato · ${selectedCuarto?.numero ?? ''}`}
+        subtitle={
+          selectedCuarto
+            ? `Piso ${selectedCuarto.piso} · Tarifa referencial: ${formatCurrency(selectedCuarto.precio_base)}`
+            : undefined
+        }
+        maxWidthClass="max-w-lg"
+      >
+        {selectedCuarto && (
+          <div className="p-5 space-y-4">
             <div className="space-y-3 text-xs">
               <div>
                 <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">
@@ -408,7 +411,10 @@ export const CuartosAdmin: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => createContratoMutation.mutate()}
+                onClick={() => createContratoMutation.mutate(undefined, {
+                  onSuccess: () => showToast('Contrato activado y primer recibo generado.', 'success'),
+                  onError: () => showToast('No se pudo crear el contrato.', 'error'),
+                })}
                 disabled={!inquilinoId || createContratoMutation.isPending}
                 className="bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-900 px-4 py-2 rounded-lg text-xs font-medium transition-colors disabled:opacity-50"
               >
@@ -416,8 +422,28 @@ export const CuartosAdmin: React.FC = () => {
               </button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(contratoPorFinalizar)}
+        onClose={() => setContratoPorFinalizar(null)}
+        onConfirm={() => {
+          if (!contratoPorFinalizar) return;
+          finalizarContratoMutation.mutate(contratoPorFinalizar.id, {
+            onSuccess: () => {
+              showToast(`Contrato de ${contratoPorFinalizar.cuartoNumero} finalizado.`, 'success');
+              setContratoPorFinalizar(null);
+            },
+            onError: () => showToast('No se pudo finalizar el contrato.', 'error'),
+          });
+        }}
+        title="Finalizar contrato"
+        description={`Confirma dar por finalizado el contrato vigente de ${contratoPorFinalizar?.cuartoNumero ?? 'esta habitacion'}? La habitacion pasara a estado Disponible.`}
+        confirmLabel="Finalizar contrato"
+        variant="danger"
+        isPending={finalizarContratoMutation.isPending}
+      />
     </div>
   );
 };

@@ -5,14 +5,15 @@ import { Contrato, Cuarto, Pago } from '../../types/database';
 import { compressImage } from '../../utils/compressImage';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { Badge } from '../Badge';
-import { Upload, Loader2 } from 'lucide-react';
+import { Upload, Loader2, HelpCircle } from 'lucide-react';
 
 interface SubirPagoYapeProps {
   contrato: Contrato & { cuartos?: Cuarto };
   userId: string;
+  onOpenHelp?: () => void;
 }
 
-export const SubirPagoYape: React.FC<SubirPagoYapeProps> = ({ contrato, userId }) => {
+export const SubirPagoYape: React.FC<SubirPagoYapeProps> = ({ contrato, userId, onOpenHelp }) => {
   const queryClient = useQueryClient();
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -100,13 +101,25 @@ export const SubirPagoYape: React.FC<SubirPagoYapeProps> = ({ contrato, userId }
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">
-          Reportar Pago de Mensualidad
-        </h2>
-        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-          Adjunte su constancia de transferencia emitida por la aplicacion Yape
-        </p>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">
+            Reportar Pago de Mensualidad
+          </h2>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+            Adjunte su constancia de transferencia emitida por la aplicacion Yape
+          </p>
+        </div>
+        {onOpenHelp && (
+          <button
+            type="button"
+            onClick={onOpenHelp}
+            className="inline-flex items-center gap-1 text-xs text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-2.5 py-1.5 rounded-lg transition-colors shrink-0"
+          >
+            <HelpCircle className="w-3.5 h-3.5 stroke-[1.75]" />
+            Guia de pago
+          </button>
+        )}
       </div>
 
       <div className="bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-xl p-5 shadow-xs space-y-4">

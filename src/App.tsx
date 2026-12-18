@@ -7,6 +7,8 @@ import { BottomNav } from './components/BottomNav';
 import { AuthScreen } from './components/AuthScreen';
 import { LegalTermsModal } from './components/LegalTermsModal';
 import { ResetPasswordModal } from './components/ResetPasswordModal';
+import { OnboardingTour, hasLocalOnboardingDone } from './components/OnboardingTour';
+import { HelpCenterModal } from './components/HelpCenterModal';
 import { Theme, getInitialTheme, applyTheme } from './utils/theme';
 
 // Vistas Admin
@@ -26,6 +28,9 @@ export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<string>('cuartos');
   const [theme, setThemeState] = useState<Theme>(getInitialTheme);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
+  const [forceTour, setForceTour] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [helpQuery, setHelpQuery] = useState('');
 
   // Inicializar tema visual
   useEffect(() => {
@@ -178,7 +183,27 @@ export const App: React.FC = () => {
 
   return (
     <div className="min-h-full flex flex-col bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 pb-20 md:pb-6 transition-colors selection:bg-zinc-900 selection:text-white dark:selection:bg-zinc-100 dark:selection:text-zinc-900">
-      <Header perfil={perfil} theme={theme} onToggleTheme={toggleTheme} />
+      <Header
+        perfil={perfil}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        onOpenHelp={() => {
+          setHelpQuery('');
+          setHelpOpen(true);
+        }}
+      />
+
+      <HelpCenterModal
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        initialQuery={helpQuery}
+        canRestartTour={!esAdmin && Boolean(contratoActivo?.reglas_aceptadas)}
+        onRestartTour={() => {
+          setHelpOpen(false);
+          setActiveTab('resumen');
+          setForceTour(true);
+        }}
+      />
 
       {/* Modal para establecer nueva contrasena tras recuperacion por correo */}
       {isPasswordRecovery && (
@@ -190,6 +215,20 @@ export const App: React.FC = () => {
         <LegalTermsModal
           contratoId={contratoActivo.id}
           onAccepted={() => refetchContrato()}
+        />
+      )}
+
+      {/* Onboarding guiado en el primer ingreso del inquilino */}
+      {!esAdmin && contratoActivo && contratoActivo.reglas_aceptadas && (
+        <OnboardingTour
+          userId={session.user.id}
+          shouldRun={
+            forceTour ||
+            (!perfil.onboarding_completado &&
+              !hasLocalOnboardingDone(session.user.id) &&
+              activeTab === 'resumen')
+          }
+          onFinish={() => setForceTour(false)}
         />
       )}
 
@@ -262,6 +301,7 @@ export const App: React.FC = () => {
                 Resumen de mi habitacion
               </button>
               <button
+                data-tour="tab-pagos-desktop"
                 onClick={() => setActiveTab('pagos')}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
                   activeTab === 'pagos'
@@ -272,6 +312,7 @@ export const App: React.FC = () => {
                 Reportar pago Yape
               </button>
               <button
+                data-tour="tab-incidencias-desktop"
                 onClick={() => setActiveTab('incidencias')}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
                   activeTab === 'incidencias'
@@ -305,10 +346,24 @@ export const App: React.FC = () => {
               />
             )}
             {activeTab === 'pagos' && (
-              <SubirPagoYape contrato={contratoActivo} userId={session.user.id} />
+              <SubirPagoYape
+                contrato={contratoActivo}
+                userId={session.user.id}
+                onOpenHelp={() => {
+                  setHelpQuery('Yape');
+                  setHelpOpen(true);
+                }}
+              />
             )}
             {activeTab === 'incidencias' && (
-              <ReportarIncidencia contrato={contratoActivo} userId={session.user.id} />
+              <ReportarIncidencia
+                contrato={contratoActivo}
+                userId={session.user.id}
+                onOpenHelp={() => {
+                  setHelpQuery('averia');
+                  setHelpOpen(true);
+                }}
+              />
             )}
           </>
         ) : (

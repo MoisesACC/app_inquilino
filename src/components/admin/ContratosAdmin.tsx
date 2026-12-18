@@ -4,11 +4,16 @@ import { supabase } from '../../lib/supabase';
 import { Contrato, Cuarto, Perfil } from '../../types/database';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { Badge } from '../Badge';
+import { Modal } from '../ui/Modal';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { useToast } from '../ui/Toast';
 import { FileCheck, FileX, Edit2 } from 'lucide-react';
 
 export const ContratosAdmin: React.FC = () => {
   const queryClient = useQueryClient();
+  const { showToast } = useToast();
   const [editingPerfil, setEditingPerfil] = useState<Perfil | null>(null);
+  const [contratoPorFinalizar, setContratoPorFinalizar] = useState<{ id: string; cuartoNumero: string } | null>(null);
   const [telefonoInput, setTelefonoInput] = useState('');
   const [dniInput, setDniInput] = useState('');
 
@@ -184,11 +189,8 @@ export const ContratosAdmin: React.FC = () => {
                   {esActivo && (
                     <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 flex justify-end">
                       <button
-                        onClick={() => {
-                          if (confirm(`Confirma dar por finalizado el contrato de ${cuarto?.numero}?`)) {
-                            finalizarContratoMutation.mutate(c.id);
-                          }
-                        }}
+                        type="button"
+                        onClick={() => setContratoPorFinalizar({ id: c.id, cuartoNumero: cuarto?.numero || 'Habitacion' })}
                         disabled={finalizarContratoMutation.isPending}
                         className="text-xs text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 px-2.5 py-1 rounded border border-rose-200 dark:border-rose-900 transition-colors font-medium disabled:opacity-50"
                       >
@@ -204,15 +206,14 @@ export const ContratosAdmin: React.FC = () => {
       </div>
 
       {/* Modal Editar Contacto Inquilino */}
-      {editingPerfil && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/70 p-4 backdrop-blur-xs">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-xl max-w-sm w-full p-4 space-y-3 text-xs">
-            <div className="border-b border-zinc-200 dark:border-zinc-800 pb-2">
-              <h3 className="font-semibold text-zinc-900 dark:text-zinc-100">
-                Datos de Contacto · {editingPerfil.nombre_completo || editingPerfil.email}
-              </h3>
-            </div>
-
+      <Modal
+        open={Boolean(editingPerfil)}
+        onClose={() => setEditingPerfil(null)}
+        title={`Datos de Contacto · ${editingPerfil?.nombre_completo || editingPerfil?.email || ''}`}
+        maxWidthClass="max-w-sm"
+      >
+        {editingPerfil && (
+          <div className="p-4 space-y-3 text-xs">
             <div>
               <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                 Numero de Celular (para WhatsApp)
@@ -249,7 +250,10 @@ export const ContratosAdmin: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => updatePerfilMutation.mutate()}
+                onClick={() => updatePerfilMutation.mutate(undefined, {
+                  onSuccess: () => showToast('Datos de contacto actualizados.', 'success'),
+                  onError: () => showToast('No se pudieron actualizar los datos.', 'error'),
+                })}
                 disabled={updatePerfilMutation.isPending}
                 className="bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-900 px-3 py-1.5 rounded-lg font-medium disabled:opacity-50"
               >
@@ -257,8 +261,28 @@ export const ContratosAdmin: React.FC = () => {
               </button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(contratoPorFinalizar)}
+        onClose={() => setContratoPorFinalizar(null)}
+        onConfirm={() => {
+          if (!contratoPorFinalizar) return;
+          finalizarContratoMutation.mutate(contratoPorFinalizar.id, {
+            onSuccess: () => {
+              showToast(`Contrato de ${contratoPorFinalizar.cuartoNumero} finalizado.`, 'success');
+              setContratoPorFinalizar(null);
+            },
+            onError: () => showToast('No se pudo finalizar el contrato.', 'error'),
+          });
+        }}
+        title="Finalizar contrato"
+        description={`Confirma dar por finalizado el contrato de ${contratoPorFinalizar?.cuartoNumero ?? 'esta habitacion'}?`}
+        confirmLabel="Finalizar contrato"
+        variant="danger"
+        isPending={finalizarContratoMutation.isPending}
+      />
     </div>
   );
 };

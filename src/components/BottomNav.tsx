@@ -38,27 +38,34 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   ];
 
   const tabs: TabItem[] = rol === 'ADMIN' ? adminTabs : tenantTabs;
+  const gridColsClass = tabs.length === 3 ? 'grid-cols-3' : 'grid-cols-4';
 
   return (
-    <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md border-t border-zinc-200 dark:border-zinc-800 safe-area-bottom transition-colors">
-      <div className="grid grid-cols-4 sm:grid-cols-4 h-14">
+    <nav
+      aria-label="Navegacion principal movil"
+      className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md border-t border-zinc-200 dark:border-zinc-800 safe-area-bottom transition-colors"
+    >
+      <div className={`grid ${gridColsClass} h-14`}>
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
           return (
             <button
               key={tab.id}
+              type="button"
+              data-tour={`tab-${tab.id}-mobile`}
               onClick={() => onTabChange(tab.id)}
-              className={`min-h-[44px] min-w-[44px] flex flex-col items-center justify-center gap-1 transition-colors relative ${
+              aria-current={isActive ? 'page' : undefined}
+              className={`min-h-[44px] min-w-[44px] flex flex-col items-center justify-center gap-1 transition-colors relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-900 dark:focus-visible:ring-zinc-100 ${
                 isActive
                   ? 'text-zinc-950 dark:text-zinc-100 font-medium'
-                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
               }`}
             >
               <div className="relative">
                 <Icon
                   className={`w-4 h-4 stroke-[1.75] ${
-                    isActive ? 'stroke-zinc-950 dark:stroke-zinc-100' : 'stroke-zinc-500 dark:stroke-zinc-400'
+                    isActive ? 'stroke-zinc-950 dark:stroke-zinc-100' : 'stroke-zinc-600 dark:stroke-zinc-400'
                   }`}
                 />
                 {Boolean(tab.badge && tab.badge > 0) && (

@@ -1,5 +1,5 @@
 import React from 'react';
-import { LogOut, Home, Sun, Moon } from 'lucide-react';
+import { LogOut, Home, Sun, Moon, HelpCircle } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { Perfil } from '../types/database';
 import { Badge } from './Badge';
@@ -9,9 +9,10 @@ interface HeaderProps {
   perfil: Perfil;
   theme: Theme;
   onToggleTheme: () => void;
+  onOpenHelp: () => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ perfil, theme, onToggleTheme }) => {
+export const Header: React.FC<HeaderProps> = ({ perfil, theme, onToggleTheme, onOpenHelp }) => {
   const handleSignOut = async () => {
     await supabase.auth.signOut();
   };
@@ -33,8 +34,8 @@ export const Header: React.FC<HeaderProps> = ({ perfil, theme, onToggleTheme }) 
           </div>
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-3">
-          <div className="hidden sm:flex flex-col items-end">
+        <div className="flex items-center gap-1 sm:gap-2">
+          <div className="hidden sm:flex flex-col items-end mr-1">
             <span className="text-xs font-medium text-zinc-900 dark:text-zinc-200">
               {perfil.nombre_completo || perfil.email}
             </span>
@@ -45,12 +46,24 @@ export const Header: React.FC<HeaderProps> = ({ perfil, theme, onToggleTheme }) 
 
           <div className="h-4 w-px bg-zinc-200 dark:bg-zinc-800 hidden sm:block" />
 
+          {/* Centro de Ayuda */}
+          <button
+            type="button"
+            onClick={onOpenHelp}
+            title="Centro de Ayuda"
+            aria-label="Abrir Centro de Ayuda"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 dark:focus-visible:ring-zinc-100"
+          >
+            <HelpCircle className="w-4 h-4 stroke-[1.75]" />
+          </button>
+
           {/* Switch Modo Claro / Oscuro */}
           <button
+            type="button"
             onClick={onToggleTheme}
             title={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
             aria-label="Cambiar tema visual"
-            className="p-2 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition-colors"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 dark:focus-visible:ring-zinc-100"
           >
             {theme === 'dark' ? (
               <Sun className="w-4 h-4 stroke-[1.75] text-amber-400" />
@@ -61,10 +74,11 @@ export const Header: React.FC<HeaderProps> = ({ perfil, theme, onToggleTheme }) 
 
           {/* Cerrar Sesion */}
           <button
+            type="button"
             onClick={handleSignOut}
             title="Cerrar sesion"
             aria-label="Cerrar sesion"
-            className="p-2 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition-colors"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 dark:focus-visible:ring-zinc-100"
           >
             <LogOut className="w-4 h-4 stroke-[1.75]" />
           </button>

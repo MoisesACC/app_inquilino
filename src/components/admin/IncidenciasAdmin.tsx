@@ -5,10 +5,13 @@ import { Incidencia } from '../../types/database';
 import { formatDate } from '../../utils/formatters';
 import { getSignedStorageUrl } from '../../utils/storage';
 import { Badge } from '../Badge';
-import { CheckCircle2, Clock, Eye, X } from 'lucide-react';
+import { Modal } from '../ui/Modal';
+import { useToast } from '../ui/Toast';
+import { CheckCircle2, Clock, Eye } from 'lucide-react';
 
 export const IncidenciasAdmin: React.FC = () => {
   const queryClient = useQueryClient();
+  const { showToast } = useToast();
   const [fotoModalUrl, setFotoModalUrl] = useState<string | null>(null);
   const [loadingFotoId, setLoadingFotoId] = useState<string | null>(null);
 
@@ -18,7 +21,7 @@ export const IncidenciasAdmin: React.FC = () => {
       const signedUrl = await getSignedStorageUrl('fotos-incidencias', storedPath);
       setFotoModalUrl(signedUrl);
     } catch {
-      alert('No se pudo cargar la fotografia adjunta.');
+      showToast('No se pudo cargar la fotografia adjunta.', 'error');
     } finally {
       setLoadingFotoId(null);
     }
@@ -177,20 +180,14 @@ export const IncidenciasAdmin: React.FC = () => {
       )}
 
       {/* Modal Foto de Averia */}
-      {fotoModalUrl && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/80 p-4 backdrop-blur-xs">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl max-w-sm w-full p-4 space-y-3">
-            <div className="flex items-center justify-between pb-2 border-b border-zinc-200 dark:border-zinc-800">
-              <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                Fotografia de Averia Adjunta
-              </span>
-              <button
-                onClick={() => setFotoModalUrl(null)}
-                className="text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
-              >
-                <X className="w-4 h-4 stroke-[1.75]" />
-              </button>
-            </div>
+      <Modal
+        open={Boolean(fotoModalUrl)}
+        onClose={() => setFotoModalUrl(null)}
+        title="Fotografia de Averia Adjunta"
+        maxWidthClass="max-w-sm"
+      >
+        {fotoModalUrl && (
+          <div className="p-4">
             <div className="max-h-[70vh] overflow-auto flex items-center justify-center bg-zinc-100 dark:bg-zinc-950 rounded-lg p-2">
               <img
                 src={fotoModalUrl}
@@ -199,8 +196,8 @@ export const IncidenciasAdmin: React.FC = () => {
               />
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
     </div>
   );
 };

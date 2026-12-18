@@ -15,9 +15,14 @@ CREATE TABLE IF NOT EXISTS public.perfiles (
     telefono TEXT,
     dni TEXT,
     rol TEXT NOT NULL DEFAULT 'INQUILINO' CHECK (rol IN ('ADMIN', 'INQUILINO')),
+    onboarding_completado BOOLEAN NOT NULL DEFAULT FALSE,
+    onboarding_completado_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now())
 );
+
+ALTER TABLE public.perfiles ADD COLUMN IF NOT EXISTS onboarding_completado BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE public.perfiles ADD COLUMN IF NOT EXISTS onboarding_completado_at TIMESTAMPTZ;
 
 ALTER TABLE public.perfiles ENABLE ROW LEVEL SECURITY;
 

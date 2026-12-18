@@ -12,6 +12,8 @@ export interface Perfil {
   telefono: string | null;
   dni: string | null;
   rol: RolUsuario;
+  onboarding_completado?: boolean;
+  onboarding_completado_at?: string | null;
   created_at: string;
   updated_at: string;
 }

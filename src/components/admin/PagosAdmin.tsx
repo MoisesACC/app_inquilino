@@ -5,12 +5,17 @@ import { Pago, Contrato, Cuarto, Perfil } from '../../types/database';
 import { formatCurrency, formatDate, generateWhatsAppReminderUrl } from '../../utils/formatters';
 import { getSignedStorageUrl } from '../../utils/storage';
 import { Badge } from '../Badge';
+import { Modal } from '../ui/Modal';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { useToast } from '../ui/Toast';
 import { Check, X, Eye, MessageSquare, Plus } from 'lucide-react';
 
 export const PagosAdmin: React.FC = () => {
   const queryClient = useQueryClient();
+  const { showToast } = useToast();
   const [comprobanteModalUrl, setComprobanteModalUrl] = useState<string | null>(null);
   const [loadingComprobanteId, setLoadingComprobanteId] = useState<string | null>(null);
+  const [pagoPorRechazar, setPagoPorRechazar] = useState<string | null>(null);
   const [showManualPagoModal, setShowManualPagoModal] = useState(false);
 
   const handleVerComprobante = async (pagoId: string, storedPath: string) => {
@@ -19,7 +24,7 @@ export const PagosAdmin: React.FC = () => {
       const signedUrl = await getSignedStorageUrl('comprobantes-yape', storedPath);
       setComprobanteModalUrl(signedUrl);
     } catch {
-      alert('No se pudo cargar el comprobante de pago.');
+      showToast('No se pudo cargar el comprobante de pago.', 'error');
     } finally {
       setLoadingComprobanteId(null);
     }
@@ -78,22 +83,24 @@ export const PagosAdmin: React.FC = () => {
 
   // Mutacion: Rechazar comprobante
   const rechazarPagoMutation = useMutation({
-    mutationFn: async (pagoId: string) => {
-      const motivo = prompt('Ingrese el motivo del rechazo del comprobante:');
-      if (motivo === null) return;
-
+    mutationFn: async ({ pagoId, motivo }: { pagoId: string; motivo: string }) => {
       const { error } = await supabase
         .from('pagos')
         .update({
           estado: 'RECHAZADO',
           fecha_revision: new Date().toISOString(),
-          observaciones: motivo || 'Comprobante no legible o monto discordante',
+          observaciones: motivo.trim() || 'Comprobante no legible o monto discordante',
         })
         .eq('id', pagoId);
       if (error) throw error;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['pagos-admin'] });
+      showToast('Comprobante rechazado.', 'info');
+      setPagoPorRechazar(null);
+    },
+    onError: () => {
+      showToast('No se pudo rechazar el comprobante.', 'error');
     },
   });
 
@@ -278,18 +285,24 @@ export const PagosAdmin: React.FC = () => {
                     )}
 
                     <button
-                      onClick={() => rechazarPagoMutation.mutate(pago.id)}
+                      type="button"
+                      onClick={() => setPagoPorRechazar(pago.id)}
                       disabled={rechazarPagoMutation.isPending}
                       title="Rechazar pago o comprobante"
-                      className="p-1.5 rounded-lg border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors disabled:opacity-50"
+                      aria-label="Rechazar pago o comprobante"
+                      className="min-h-[36px] min-w-[36px] flex items-center justify-center p-1.5 rounded-lg border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors disabled:opacity-50"
                     >
                       <X className="w-4 h-4 stroke-[1.75]" />
                     </button>
 
                     <button
-                      onClick={() => aprobarPagoMutation.mutate(pago.id)}
+                      type="button"
+                      onClick={() => aprobarPagoMutation.mutate(pago.id, {
+                        onSuccess: () => showToast('Pago aprobado correctamente.', 'success'),
+                        onError: () => showToast('No se pudo aprobar el pago.', 'error'),
+                      })}
                       disabled={aprobarPagoMutation.isPending}
-                      className="inline-flex items-center gap-1 bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-900 text-xs font-medium px-3 py-1.5 rounded-lg transition-colors disabled:opacity-50"
+                      className="min-h-[36px] inline-flex items-center gap-1 bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-900 text-xs font-medium px-3 py-1.5 rounded-lg transition-colors disabled:opacity-50"
                     >
                       <Check className="w-3.5 h-3.5 stroke-[1.75]" />
                       Aprobar
@@ -308,7 +321,42 @@ export const PagosAdmin: React.FC = () => {
           Historial de operaciones resueltas ({pagosHistorial.length})
         </h3>
 
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-xl overflow-hidden shadow-xs">
+        {/* Tarjetas moviles para historial (< 768px) */}
+        <div className="md:hidden space-y-2.5">
+          {pagosHistorial.length === 0 ? (
+            <div className="bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-xl p-5 text-center text-xs text-zinc-400 dark:text-zinc-500">
+              Sin registros historicos archivados.
+            </div>
+          ) : (
+            pagosHistorial.map((p) => (
+              <div
+                key={p.id}
+                className="bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-xl p-3.5 shadow-xs space-y-1.5 text-xs"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                    {p.contratos?.cuartos?.numero || '-'} · {p.perfiles?.nombre_completo || p.perfiles?.email}
+                  </span>
+                  <Badge variant={getBadgeVariant(p.estado)}>
+                    {getEstadoLabel(p.estado)}
+                  </Badge>
+                </div>
+                <div className="flex items-center justify-between text-zinc-500 dark:text-zinc-400">
+                  <span className="tabular-nums">Periodo {p.periodo} · {p.metodo_pago}</span>
+                  <span className="font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
+                    {formatCurrency(p.monto_total)}
+                  </span>
+                </div>
+                <div className="text-[11px] text-zinc-400 dark:text-zinc-500 tabular-nums">
+                  Fecha: {formatDate(p.fecha_pago || p.updated_at)}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Tabla escritorio para historial (>= 768px) */}
+        <div className="hidden md:block bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-xl overflow-hidden shadow-xs">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs text-zinc-600 dark:text-zinc-300">
               <thead className="bg-zinc-50 dark:bg-zinc-950 border-b border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 font-medium">
@@ -357,20 +405,14 @@ export const PagosAdmin: React.FC = () => {
       </div>
 
       {/* Modal Visualizador de Captura Yape */}
-      {comprobanteModalUrl && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/80 p-4 backdrop-blur-xs">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl max-w-sm w-full p-4 space-y-3">
-            <div className="flex items-center justify-between pb-2 border-b border-zinc-200 dark:border-zinc-800">
-              <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                Constancia de Transferencia Yape
-              </span>
-              <button
-                onClick={() => setComprobanteModalUrl(null)}
-                className="text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
-              >
-                <X className="w-4 h-4 stroke-[1.75]" />
-              </button>
-            </div>
+      <Modal
+        open={Boolean(comprobanteModalUrl)}
+        onClose={() => setComprobanteModalUrl(null)}
+        title="Constancia de Transferencia Yape"
+        maxWidthClass="max-w-sm"
+      >
+        {comprobanteModalUrl && (
+          <div className="p-4 space-y-3">
             <div className="max-h-[70vh] overflow-auto flex items-center justify-center bg-zinc-100 dark:bg-zinc-950 rounded-lg p-2">
               <img
                 src={comprobanteModalUrl}
@@ -382,86 +424,104 @@ export const PagosAdmin: React.FC = () => {
               Verifique titular, hora, codigo de operacion y abono efectivo en su app bancaria antes de confirmar.
             </p>
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
 
       {/* Modal Registrar Pago en Efectivo */}
-      {showManualPagoModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/70 p-4 backdrop-blur-xs">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-xl max-w-md w-full p-5 space-y-4">
-            <div className="border-b border-zinc-200 dark:border-zinc-800 pb-3">
-              <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">
-                Registrar Pago en Efectivo
-              </h3>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                Ingreso manual directo de mensualidad cobrada en fisico
-              </p>
+      <Modal
+        open={showManualPagoModal}
+        onClose={() => setShowManualPagoModal(false)}
+        title="Registrar Pago en Efectivo"
+        subtitle="Ingreso manual directo de mensualidad cobrada en fisico"
+        maxWidthClass="max-w-md"
+      >
+        <div className="p-5 space-y-4">
+          <div className="space-y-3 text-xs">
+            <div>
+              <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                Seleccionar Habitacion / Inquilino Activo
+              </label>
+              <select
+                value={contratoIdManual}
+                onChange={(e) => setContratoIdManual(e.target.value)}
+                className="w-full border border-zinc-300 dark:border-zinc-700 rounded-lg px-3 py-2 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100"
+              >
+                <option value="">Seleccione contrato...</option>
+                {contratosActivos.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.cuartos?.numero} · {c.perfiles?.nombre_completo || c.perfiles?.email} ({formatCurrency(Number(c.monto_alquiler) + (c.incluye_cable ? 15 : 0))})
+                  </option>
+                ))}
+              </select>
             </div>
 
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                  Seleccionar Habitacion / Inquilino Activo
-                </label>
-                <select
-                  value={contratoIdManual}
-                  onChange={(e) => setContratoIdManual(e.target.value)}
-                  className="w-full border border-zinc-300 dark:border-zinc-700 rounded-lg px-3 py-2 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100"
-                >
-                  <option value="">Seleccione contrato...</option>
-                  {contratosActivos.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.cuartos?.numero} · {c.perfiles?.nombre_completo || c.perfiles?.email} ({formatCurrency(Number(c.monto_alquiler) + (c.incluye_cable ? 15 : 0))})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                  Periodo de Cobro (YYYY-MM)
-                </label>
-                <input
-                  type="month"
-                  value={periodoManual}
-                  onChange={(e) => setPeriodoManual(e.target.value)}
-                  className="w-full border border-zinc-300 dark:border-zinc-700 rounded-lg px-3 py-2 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100"
-                />
-              </div>
-
-              <div>
-                <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                  Observaciones / Detalle
-                </label>
-                <input
-                  type="text"
-                  value={observacionesManual}
-                  onChange={(e) => setObservacionesManual(e.target.value)}
-                  className="w-full border border-zinc-300 dark:border-zinc-700 rounded-lg px-3 py-2 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100"
-                />
-              </div>
+            <div>
+              <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                Periodo de Cobro (YYYY-MM)
+              </label>
+              <input
+                type="month"
+                value={periodoManual}
+                onChange={(e) => setPeriodoManual(e.target.value)}
+                className="w-full border border-zinc-300 dark:border-zinc-700 rounded-lg px-3 py-2 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100"
+              />
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-zinc-200 dark:border-zinc-800">
-              <button
-                type="button"
-                onClick={() => setShowManualPagoModal(false)}
-                className="px-3 py-2 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={() => registrarPagoManualMutation.mutate()}
-                disabled={!contratoIdManual || registrarPagoManualMutation.isPending}
-                className="bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-900 px-4 py-2 rounded-lg text-xs font-medium transition-colors disabled:opacity-50"
-              >
-                {registrarPagoManualMutation.isPending ? 'Guardando...' : 'Confirmar cobro'}
-              </button>
+            <div>
+              <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                Observaciones / Detalle
+              </label>
+              <input
+                type="text"
+                value={observacionesManual}
+                onChange={(e) => setObservacionesManual(e.target.value)}
+                className="w-full border border-zinc-300 dark:border-zinc-700 rounded-lg px-3 py-2 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100"
+              />
             </div>
           </div>
+
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-zinc-200 dark:border-zinc-800">
+            <button
+              type="button"
+              onClick={() => setShowManualPagoModal(false)}
+              className="px-3 py-2 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={() => registrarPagoManualMutation.mutate(undefined, {
+                onSuccess: () => showToast('Pago en efectivo registrado.', 'success'),
+                onError: () => showToast('No se pudo registrar el pago.', 'error'),
+              })}
+              disabled={!contratoIdManual || registrarPagoManualMutation.isPending}
+              className="bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-900 px-4 py-2 rounded-lg text-xs font-medium transition-colors disabled:opacity-50"
+            >
+              {registrarPagoManualMutation.isPending ? 'Guardando...' : 'Confirmar cobro'}
+            </button>
+          </div>
         </div>
-      )}
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(pagoPorRechazar)}
+        onClose={() => setPagoPorRechazar(null)}
+        onConfirm={(motivo) => {
+          if (!pagoPorRechazar) return;
+          rechazarPagoMutation.mutate({
+            pagoId: pagoPorRechazar,
+            motivo: motivo || '',
+          });
+        }}
+        title="Rechazar comprobante"
+        description="Indique el motivo del rechazo para que quede registrado en el historial del inquilino."
+        withInput
+        inputLabel="Motivo del rechazo"
+        inputPlaceholder="Ej. Captura borrosa o monto incompleto"
+        confirmLabel="Confirmar rechazo"
+        variant="danger"
+        isPending={rechazarPagoMutation.isPending}
+      />
     </div>
   );
 };
