@@ -8,7 +8,8 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "db:migrate": "node scripts/migrate.js",
-    "set-admin": "node scripts/set-admin.js"
+    "set-admin": "node scripts/set-admin.js",
+    "reset-password": "node scripts/reset-password.js"
   },
   "devDependencies": {
     "@types/pg": "^8.23.1",

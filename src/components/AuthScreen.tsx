@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase';
 
 export const AuthScreen: React.FC = () => {
   const [loading, setLoading] = useState(false);
-  const [mode, setMode] = useState<'google' | 'email_login' | 'email_signup'>('email_login');
+  const [mode, setMode] = useState<'google' | 'email_login' | 'email_signup' | 'forgot_password'>('email_login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [nombre, setNombre] = useState('');
@@ -35,7 +35,14 @@ export const AuthScreen: React.FC = () => {
     setLoading(true);
 
     try {
-      if (mode === 'email_signup') {
+      if (mode === 'forgot_password') {
+        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+          redirectTo: window.location.origin,
+        });
+        if (error) throw error;
+        setSuccessMsg('Se envio un enlace de recuperacion a su correo electronico. Revise su bandeja de entrada o spam.');
+        setMode('email_login');
+      } else if (mode === 'email_signup') {
         const { error } = await supabase.auth.signUp({
           email: email.trim(),
           password: password,
@@ -184,23 +191,42 @@ export const AuthScreen: React.FC = () => {
                 </div>
               </div>
 
-              <div>
-                <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                  Contrasena
-                </label>
-                <div className="relative">
-                  <Lock className="w-4 h-4 stroke-[1.75] text-zinc-400 absolute left-3 top-2.5" />
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Minimo 6 caracteres"
-                    className="w-full pl-9 border border-zinc-300 dark:border-zinc-700 rounded-lg px-3 py-2 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-600 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100"
-                  />
+              {mode === 'forgot_password' && (
+                <p className="text-zinc-500 dark:text-zinc-400">
+                  Ingrese su correo registrado para recibir un enlace de restablecimiento de contrasena.
+                </p>
+              )}
+
+              {mode !== 'forgot_password' && (
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block font-medium text-zinc-700 dark:text-zinc-300">
+                      Contrasena
+                    </label>
+                    {mode === 'email_login' && (
+                      <button
+                        type="button"
+                        onClick={() => { setMode('forgot_password'); setErrorMsg(null); setSuccessMsg(null); }}
+                        className="text-[11px] text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 underline"
+                      >
+                        Olvido su contrasena?
+                      </button>
+                    )}
+                  </div>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 stroke-[1.75] text-zinc-400 absolute left-3 top-2.5" />
+                    <input
+                      type="password"
+                      required
+                      minLength={6}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Minimo 6 caracteres"
+                      className="w-full pl-9 border border-zinc-300 dark:border-zinc-700 rounded-lg px-3 py-2 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-600 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100"
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
 
               <button
                 type="submit"
@@ -217,6 +243,8 @@ export const AuthScreen: React.FC = () => {
                 <span>
                   {loading
                     ? 'Procesando...'
+                    : mode === 'forgot_password'
+                    ? 'Enviar enlace de recuperacion'
                     : mode === 'email_signup'
                     ? 'Registrar nueva cuenta'
                     : 'Ingresar'}
@@ -227,7 +255,7 @@ export const AuthScreen: React.FC = () => {
                 {mode === 'email_login' ? (
                   <button
                     type="button"
-                    onClick={() => { setMode('email_signup'); setErrorMsg(null); }}
+                    onClick={() => { setMode('email_signup'); setErrorMsg(null); setSuccessMsg(null); }}
                     className="text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 text-xs"
                   >
                     No tiene cuenta? <span className="underline font-medium">Registrese aqui</span>
@@ -235,10 +263,10 @@ export const AuthScreen: React.FC = () => {
                 ) : (
                   <button
                     type="button"
-                    onClick={() => { setMode('email_login'); setErrorMsg(null); }}
+                    onClick={() => { setMode('email_login'); setErrorMsg(null); setSuccessMsg(null); }}
                     className="text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 text-xs"
                   >
-                    Ya tiene cuenta? <span className="underline font-medium">Inicie sesion</span>
+                    Volver a <span className="underline font-medium">Iniciar sesion</span>
                   </button>
                 )}
               </div>
