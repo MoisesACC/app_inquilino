@@ -6,6 +6,7 @@ import { formatCurrency, formatDate } from '../../utils/formatters';
 import { Badge } from '../Badge';
 import { Modal } from '../ui/Modal';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { Select } from '../ui/Select';
 import { useToast } from '../ui/Toast';
 import { Plus, Tv, UserCheck, RefreshCw } from 'lucide-react';
 
@@ -314,22 +315,21 @@ export const CuartosAdmin: React.FC = () => {
                     {isFetchingPerfiles ? 'Actualizando...' : 'Actualizar lista'}
                   </button>
                 </div>
-                <select
+                <Select
                   value={inquilinoId}
-                  onChange={(e) => setInquilinoId(e.target.value)}
-                  className="w-full min-w-0 border border-zinc-300 dark:border-zinc-700 rounded-xl px-3 py-2.5 text-base sm:text-xs bg-white/90 dark:bg-zinc-950/80 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100"
-                >
-                  <option value="">
-                    {isFetchingPerfiles && perfiles.length === 0
+                  onChange={setInquilinoId}
+                  ariaLabel="Seleccionar Inquilino"
+                  placeholder={
+                    isFetchingPerfiles && perfiles.length === 0
                       ? 'Cargando inquilinos...'
-                      : 'Seleccione un inquilino registrado...'}
-                  </option>
-                  {perfiles.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.nombre_completo || p.email} ({p.telefono || p.email})
-                    </option>
-                  ))}
-                </select>
+                      : 'Seleccione un inquilino registrado...'
+                  }
+                  options={perfiles.map((p) => ({
+                    value: p.id,
+                    label: p.nombre_completo || p.email,
+                    description: p.telefono ? `${p.email} · ${p.telefono}` : p.email,
+                  }))}
+                />
                 {isErrorPerfiles && (
                   <p className="text-[11px] text-rose-600 dark:text-rose-400 mt-1">
                     No se pudo cargar la lista de inquilinos. Toque "Actualizar lista" para reintentar.

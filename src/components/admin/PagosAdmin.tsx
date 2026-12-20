@@ -7,6 +7,7 @@ import { getSignedStorageUrl } from '../../utils/storage';
 import { Badge } from '../Badge';
 import { Modal } from '../ui/Modal';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { Select } from '../ui/Select';
 import { useToast } from '../ui/Toast';
 import { Check, X, Eye, MessageSquare, Plus } from 'lucide-react';
 
@@ -441,18 +442,17 @@ export const PagosAdmin: React.FC = () => {
               <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                 Seleccionar Habitacion / Inquilino Activo
               </label>
-              <select
+              <Select
                 value={contratoIdManual}
-                onChange={(e) => setContratoIdManual(e.target.value)}
-                className="w-full border border-zinc-300 dark:border-zinc-700 rounded-lg px-3 py-2 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100"
-              >
-                <option value="">Seleccione contrato...</option>
-                {contratosActivos.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.cuartos?.numero} · {c.perfiles?.nombre_completo || c.perfiles?.email} ({formatCurrency(Number(c.monto_alquiler) + (c.incluye_cable ? 15 : 0))})
-                  </option>
-                ))}
-              </select>
+                onChange={setContratoIdManual}
+                ariaLabel="Seleccionar Habitacion o Inquilino Activo"
+                placeholder="Seleccione contrato..."
+                options={contratosActivos.map((c) => ({
+                  value: c.id,
+                  label: `${c.cuartos?.numero || 'Habitacion'} · ${c.perfiles?.nombre_completo || c.perfiles?.email}`,
+                  description: `Cuota mensual: ${formatCurrency(Number(c.monto_alquiler) + (c.incluye_cable ? 15 : 0))}`,
+                }))}
+              />
             </div>
 
             <div>
