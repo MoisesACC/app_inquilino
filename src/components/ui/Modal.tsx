@@ -97,9 +97,9 @@ export const Modal: React.FC<ModalProps> = ({
         aria-labelledby={titleId}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className={`bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-xl ${maxWidthClass} w-full max-h-[90vh] flex flex-col overflow-hidden outline-none`}
+        className={`glass-modal rounded-2xl ${maxWidthClass} w-full max-h-[88dvh] flex flex-col overflow-hidden outline-none`}
       >
-        <div className="px-5 py-3.5 border-b border-zinc-200 dark:border-zinc-800 flex items-start justify-between gap-3 bg-zinc-50/60 dark:bg-zinc-950/60">
+        <div className="px-5 py-3.5 border-b border-zinc-200/70 dark:border-white/10 flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h2
               id={titleId}

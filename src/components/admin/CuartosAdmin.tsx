@@ -7,7 +7,7 @@ import { Badge } from '../Badge';
 import { Modal } from '../ui/Modal';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { useToast } from '../ui/Toast';
-import { Plus, Tv, UserCheck } from 'lucide-react';
+import { Plus, Tv, UserCheck, RefreshCw } from 'lucide-react';
 
 export const CuartosAdmin: React.FC = () => {
   const queryClient = useQueryClient();
@@ -51,9 +51,16 @@ export const CuartosAdmin: React.FC = () => {
     },
   });
 
-  // 3. Cargar lista de Inquilinos registrados
-  const { data: perfiles = [] } = useQuery<Perfil[]>({
+  // 3. Cargar lista de Inquilinos registrados (siempre fresca para detectar registros nuevos)
+  const {
+    data: perfiles = [],
+    isFetching: isFetchingPerfiles,
+    isError: isErrorPerfiles,
+    refetch: refetchPerfiles,
+  } = useQuery<Perfil[]>({
     queryKey: ['perfiles-inquilinos'],
+    staleTime: 0,
+    refetchOnMount: 'always',
     queryFn: async () => {
       const { data, error } = await supabase
         .from('perfiles')
@@ -145,7 +152,9 @@ export const CuartosAdmin: React.FC = () => {
   const abrirModalContrato = (cuarto: Cuarto) => {
     setSelectedCuarto(cuarto);
     setMontoAlquiler(cuarto.precio_base);
+    setInquilinoId('');
     setShowModal(true);
+    void refetchPerfiles();
   };
 
   if (loadingCuartos || loadingContratos) {
@@ -172,19 +181,19 @@ export const CuartosAdmin: React.FC = () => {
 
       {/* Banner de Metricas Rápidas */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 p-3.5 rounded-xl shadow-xs">
+        <div className="glass-card p-3.5 rounded-2xl">
           <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block font-medium">Total Unidades</span>
           <span className="text-lg font-bold text-zinc-900 dark:text-zinc-100 tabular-nums">{totalCuartos}</span>
         </div>
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 p-3.5 rounded-xl shadow-xs">
+        <div className="glass-card p-3.5 rounded-2xl">
           <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block font-medium">Ocupadas</span>
           <span className="text-lg font-bold text-zinc-900 dark:text-zinc-100 tabular-nums">{ocupadosCount}</span>
         </div>
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 p-3.5 rounded-xl shadow-xs">
+        <div className="glass-card p-3.5 rounded-2xl">
           <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block font-medium">Disponibles</span>
           <span className="text-lg font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">{disponiblesCount}</span>
         </div>
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 p-3.5 rounded-xl shadow-xs">
+        <div className="glass-card p-3.5 rounded-2xl">
           <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block font-medium">Renta Mensual Estimada</span>
           <span className="text-lg font-bold text-zinc-900 dark:text-zinc-100 tabular-nums">
             {formatCurrency(facturacionMensualProyectada)}
@@ -201,7 +210,7 @@ export const CuartosAdmin: React.FC = () => {
           return (
             <div
               key={cuarto.id}
-              className="bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-xl p-4 shadow-xs flex flex-col justify-between hover:border-zinc-300 dark:hover:border-zinc-700 transition-all"
+              className="glass-card rounded-2xl p-4 flex flex-col justify-between transition-all hover:border-zinc-300 dark:hover:border-white/20"
             >
               <div>
                 <div className="flex items-start justify-between">
@@ -290,31 +299,51 @@ export const CuartosAdmin: React.FC = () => {
         {selectedCuarto && (
           <div className="p-5 space-y-4">
             <div className="space-y-3 text-xs">
-              <div>
-                <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                  Seleccionar Inquilino
-                </label>
+              <div className="min-w-0">
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block font-medium text-zinc-700 dark:text-zinc-300">
+                    Seleccionar Inquilino
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => void refetchPerfiles()}
+                    disabled={isFetchingPerfiles}
+                    className="inline-flex items-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3 h-3 stroke-[1.75] ${isFetchingPerfiles ? 'animate-spin' : ''}`} />
+                    {isFetchingPerfiles ? 'Actualizando...' : 'Actualizar lista'}
+                  </button>
+                </div>
                 <select
                   value={inquilinoId}
                   onChange={(e) => setInquilinoId(e.target.value)}
-                  className="w-full border border-zinc-300 dark:border-zinc-700 rounded-lg px-3 py-2 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100"
+                  className="w-full min-w-0 border border-zinc-300 dark:border-zinc-700 rounded-xl px-3 py-2.5 text-base sm:text-xs bg-white/90 dark:bg-zinc-950/80 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100"
                 >
-                  <option value="">Seleccione un inquilino registrado...</option>
+                  <option value="">
+                    {isFetchingPerfiles && perfiles.length === 0
+                      ? 'Cargando inquilinos...'
+                      : 'Seleccione un inquilino registrado...'}
+                  </option>
                   {perfiles.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.nombre_completo || p.email} ({p.telefono || 'Sin tel.'})
+                      {p.nombre_completo || p.email} ({p.telefono || p.email})
                     </option>
                   ))}
                 </select>
-                {perfiles.length === 0 && (
+                {isErrorPerfiles && (
+                  <p className="text-[11px] text-rose-600 dark:text-rose-400 mt-1">
+                    No se pudo cargar la lista de inquilinos. Toque "Actualizar lista" para reintentar.
+                  </p>
+                )}
+                {!isErrorPerfiles && !isFetchingPerfiles && perfiles.length === 0 && (
                   <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">
                     No hay inquilinos registrados. Pida al inquilino registrarse con su correo en el sistema.
                   </p>
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="min-w-0">
                   <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                     Fecha de Inicio
                   </label>
@@ -322,10 +351,10 @@ export const CuartosAdmin: React.FC = () => {
                     type="date"
                     value={fechaInicio}
                     onChange={(e) => setFechaInicio(e.target.value)}
-                    className="w-full border border-zinc-300 dark:border-zinc-700 rounded-lg px-3 py-2 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100"
+                    className="w-full min-w-0 max-w-full appearance-none border border-zinc-300 dark:border-zinc-700 rounded-xl px-3 py-2.5 text-base sm:text-xs bg-white/90 dark:bg-zinc-950/80 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100"
                   />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                     Dia de Corte Mensual
                   </label>
@@ -335,13 +364,13 @@ export const CuartosAdmin: React.FC = () => {
                     max="31"
                     value={diaCorte}
                     onChange={(e) => setDiaCorte(Number(e.target.value))}
-                    className="w-full border border-zinc-300 dark:border-zinc-700 rounded-lg px-3 py-2 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100 tabular-nums"
+                    className="w-full min-w-0 border border-zinc-300 dark:border-zinc-700 rounded-xl px-3 py-2.5 text-base sm:text-xs bg-white/90 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100 tabular-nums"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div>
+                <div className="min-w-0">
                   <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                     Alquiler Mensual (S/)
                   </label>
@@ -350,10 +379,10 @@ export const CuartosAdmin: React.FC = () => {
                     step="10"
                     value={montoAlquiler}
                     onChange={(e) => setMontoAlquiler(Number(e.target.value))}
-                    className="w-full border border-zinc-300 dark:border-zinc-700 rounded-lg px-3 py-2 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100 tabular-nums"
+                    className="w-full min-w-0 border border-zinc-300 dark:border-zinc-700 rounded-xl px-3 py-2.5 text-base sm:text-xs bg-white/90 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100 tabular-nums"
                   />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                     Garantia (S/)
                   </label>
@@ -362,7 +391,7 @@ export const CuartosAdmin: React.FC = () => {
                     step="10"
                     value={montoGarantia}
                     onChange={(e) => setMontoGarantia(Number(e.target.value))}
-                    className="w-full border border-zinc-300 dark:border-zinc-700 rounded-lg px-3 py-2 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100 tabular-nums"
+                    className="w-full min-w-0 border border-zinc-300 dark:border-zinc-700 rounded-xl px-3 py-2.5 text-base sm:text-xs bg-white/90 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100 tabular-nums"
                   />
                 </div>
               </div>

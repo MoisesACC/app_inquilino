@@ -169,7 +169,7 @@ export const App: React.FC = () => {
 
   if (authLoading || (session && loadingPerfil)) {
     return (
-      <div className="min-h-full flex items-center justify-center bg-zinc-50 dark:bg-zinc-950 text-xs text-zinc-500 dark:text-zinc-400">
+      <div className="min-h-dvh flex items-center justify-center text-xs text-zinc-500 dark:text-zinc-400">
         Iniciando sistema de gestion...
       </div>
     );
@@ -182,7 +182,7 @@ export const App: React.FC = () => {
   const esAdmin = perfil.rol === 'ADMIN';
 
   return (
-    <div className="min-h-full flex flex-col bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 pb-20 md:pb-6 transition-colors selection:bg-zinc-900 selection:text-white dark:selection:bg-zinc-100 dark:selection:text-zinc-900">
+    <div className="min-h-dvh flex flex-col text-zinc-900 dark:text-zinc-100 pb-24 md:pb-8 transition-colors selection:bg-zinc-900 selection:text-white dark:selection:bg-zinc-100 dark:selection:text-zinc-900">
       <Header
         perfil={perfil}
         theme={theme}
@@ -233,7 +233,7 @@ export const App: React.FC = () => {
       )}
 
       {/* Navegacion en pantallas medianas y grandes */}
-      <div className="hidden md:block bg-white dark:bg-zinc-900 border-b border-zinc-200/80 dark:border-zinc-800/80 px-4 transition-colors">
+      <div className="hidden md:block glass-bar border-b px-4 transition-colors">
         <div className="max-w-5xl mx-auto flex items-center gap-1.5 py-2">
           {esAdmin ? (
             <>

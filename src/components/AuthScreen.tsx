@@ -70,11 +70,11 @@ export const AuthScreen: React.FC = () => {
   };
 
   return (
-    <div className="min-h-full flex flex-col justify-center items-center px-4 py-12 bg-zinc-50 dark:bg-zinc-950 transition-colors">
+    <div className="min-h-dvh flex flex-col justify-center items-center px-4 py-12 transition-colors">
       <div className="max-w-md w-full space-y-6">
         {/* Identidad */}
         <div className="text-center space-y-2">
-          <div className="w-12 h-12 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 rounded-xl mx-auto flex items-center justify-center shadow-xs">
+          <div className="w-12 h-12 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 rounded-2xl mx-auto flex items-center justify-center shadow-sm">
             <Home className="w-6 h-6 stroke-[1.75]" />
           </div>
           <h1 className="text-xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
@@ -86,7 +86,7 @@ export const AuthScreen: React.FC = () => {
         </div>
 
         {/* Tarjeta de Acceso */}
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-2xl p-6 shadow-xs space-y-5">
+        <div className="glass-card rounded-2xl p-6 space-y-5">
           <div className="flex border-b border-zinc-100 dark:border-zinc-800 pb-3 gap-2">
             <button
               type="button"

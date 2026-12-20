@@ -18,23 +18,23 @@ export const Header: React.FC<HeaderProps> = ({ perfil, theme, onToggleTheme, on
   };
 
   return (
-    <header className="sticky top-0 z-30 bg-white/90 dark:bg-zinc-900/90 backdrop-blur-md border-b border-zinc-200/80 dark:border-zinc-800/80 px-4 py-3 transition-colors">
-      <div className="max-w-5xl mx-auto flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-zinc-900 dark:bg-zinc-100 flex items-center justify-center text-white dark:text-zinc-900 shadow-xs">
+    <header className="sticky top-0 z-30 glass-bar border-b px-4 pb-3 safe-area-top transition-colors">
+      <div className="max-w-5xl mx-auto flex items-center justify-between gap-2">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-8 h-8 shrink-0 rounded-xl bg-zinc-900 dark:bg-zinc-100 flex items-center justify-center text-white dark:text-zinc-900 shadow-xs">
             <Home className="w-4 h-4 stroke-[1.75]" />
           </div>
-          <div>
-            <h1 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight leading-none">
+          <div className="min-w-0">
+            <h1 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight leading-none truncate">
               Control de Alquileres
             </h1>
-            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 truncate">
               5 Habitaciones · San Martin de Porres
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-1 sm:gap-2">
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           <div className="hidden sm:flex flex-col items-end mr-1">
             <span className="text-xs font-medium text-zinc-900 dark:text-zinc-200">
               {perfil.nombre_completo || perfil.email}
@@ -44,7 +44,7 @@ export const Header: React.FC<HeaderProps> = ({ perfil, theme, onToggleTheme, on
             </Badge>
           </div>
 
-          <div className="h-4 w-px bg-zinc-200 dark:bg-zinc-800 hidden sm:block" />
+          <div className="h-4 w-px bg-zinc-300/70 dark:bg-zinc-700/70 hidden sm:block" />
 
           {/* Centro de Ayuda */}
           <button
@@ -52,7 +52,7 @@ export const Header: React.FC<HeaderProps> = ({ perfil, theme, onToggleTheme, on
             onClick={onOpenHelp}
             title="Centro de Ayuda"
             aria-label="Abrir Centro de Ayuda"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 dark:focus-visible:ring-zinc-100"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-900/5 dark:hover:bg-white/10 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 dark:focus-visible:ring-zinc-100"
           >
             <HelpCircle className="w-4 h-4 stroke-[1.75]" />
           </button>
@@ -63,7 +63,7 @@ export const Header: React.FC<HeaderProps> = ({ perfil, theme, onToggleTheme, on
             onClick={onToggleTheme}
             title={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
             aria-label="Cambiar tema visual"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 dark:focus-visible:ring-zinc-100"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-900/5 dark:hover:bg-white/10 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 dark:focus-visible:ring-zinc-100"
           >
             {theme === 'dark' ? (
               <Sun className="w-4 h-4 stroke-[1.75] text-amber-400" />
@@ -78,7 +78,7 @@ export const Header: React.FC<HeaderProps> = ({ perfil, theme, onToggleTheme, on
             onClick={handleSignOut}
             title="Cerrar sesion"
             aria-label="Cerrar sesion"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 dark:focus-visible:ring-zinc-100"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-900/5 dark:hover:bg-white/10 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 dark:focus-visible:ring-zinc-100"
           >
             <LogOut className="w-4 h-4 stroke-[1.75]" />
           </button>

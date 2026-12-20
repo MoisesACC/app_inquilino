@@ -122,7 +122,7 @@ export const SubirPagoYape: React.FC<SubirPagoYapeProps> = ({ contrato, userId, 
         )}
       </div>
 
-      <div className="bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-xl p-5 shadow-xs space-y-4">
+      <div className="glass-card rounded-2xl p-5 space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
           <div>
             <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">

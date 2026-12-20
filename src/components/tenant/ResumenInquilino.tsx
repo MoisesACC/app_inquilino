@@ -38,7 +38,7 @@ export const ResumenInquilino: React.FC<ResumenInquilinoProps> = ({
       {/* Tarjeta de Estado de Cuenta */}
       <div
         data-tour="resumen-cuota"
-        className="bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-xl p-5 shadow-xs space-y-4"
+        className="glass-card rounded-2xl p-5 space-y-4"
       >
         <div className="flex items-center justify-between pb-3 border-b border-zinc-100 dark:border-zinc-800">
           <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
@@ -105,7 +105,7 @@ export const ResumenInquilino: React.FC<ResumenInquilinoProps> = ({
       {/* Recordatorios de Normas y Convivencia */}
       <div
         data-tour="resumen-normas"
-        className="bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-xl p-5 shadow-xs space-y-3"
+        className="glass-card rounded-2xl p-5 space-y-3"
       >
         <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 uppercase tracking-wider">
           Normas y Seguridad del Predio
