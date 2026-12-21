@@ -194,6 +194,53 @@ CREATE TRIGGER tr_actualizar_estado_cuarto
 -- Todos los evaluadores auth.uid() envueltos en (SELECT auth.uid()) para rendimiento
 -- ============================================================================
 
+-- Trigger de proteccion de rol: impide escalacion de privilegios a ADMIN
+CREATE OR REPLACE FUNCTION public.proteger_rol_perfil()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    IF (NEW.rol IS DISTINCT FROM OLD.rol)
+       AND ((SELECT auth.uid()) IS NOT NULL)
+       AND (NOT public.is_admin()) THEN
+        RAISE EXCEPTION 'Operacion denegada: no tiene permisos para modificar el rol.';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS tr_proteger_rol_perfil ON public.perfiles;
+CREATE TRIGGER tr_proteger_rol_perfil
+    BEFORE UPDATE ON public.perfiles
+    FOR EACH ROW EXECUTE FUNCTION public.proteger_rol_perfil();
+
+-- Funcion RPC segura para que el inquilino acepte las normas sin poder alterar montos ni estado
+CREATE OR REPLACE FUNCTION public.aceptar_reglas_contrato(p_contrato_id UUID)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    UPDATE public.contratos
+    SET reglas_aceptadas = TRUE,
+        fecha_aceptacion_reglas = COALESCE(fecha_aceptacion_reglas, now()),
+        updated_at = now()
+    WHERE id = p_contrato_id
+      AND inquilino_id = (SELECT auth.uid())
+      AND estado = 'ACTIVO';
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'No se encontro un contrato activo asociado al usuario.';
+    END IF;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.aceptar_reglas_contrato(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.aceptar_reglas_contrato(UUID) TO authenticated;
+
 -- Politicas para PERFILES
 DROP POLICY IF EXISTS "perfiles_select_propio_o_admin" ON public.perfiles;
 CREATE POLICY "perfiles_select_propio_o_admin"
@@ -209,6 +256,10 @@ CREATE POLICY "perfiles_update_propio_o_admin"
     USING (
         id = (SELECT auth.uid()) 
         OR public.is_admin()
+    )
+    WITH CHECK (
+        id = (SELECT auth.uid())
+        OR public.is_admin()
     );
 
 -- Politicas para CUARTOS
@@ -221,9 +272,10 @@ CREATE POLICY "cuartos_select_publico_autenticado"
 DROP POLICY IF EXISTS "cuartos_all_admin" ON public.cuartos;
 CREATE POLICY "cuartos_all_admin"
     ON public.cuartos FOR ALL
-    USING (public.is_admin());
+    USING (public.is_admin())
+    WITH CHECK (public.is_admin());
 
--- Politicas para CONTRATOS
+-- Politicas para CONTRATOS (solo ADMIN puede modificar contratos; inquilino usa RPC)
 DROP POLICY IF EXISTS "contratos_select_inquilino_o_admin" ON public.contratos;
 CREATE POLICY "contratos_select_inquilino_o_admin"
     ON public.contratos FOR SELECT
@@ -235,15 +287,12 @@ CREATE POLICY "contratos_select_inquilino_o_admin"
 DROP POLICY IF EXISTS "contratos_insert_update_admin" ON public.contratos;
 CREATE POLICY "contratos_insert_update_admin"
     ON public.contratos FOR ALL
-    USING (public.is_admin());
+    USING (public.is_admin())
+    WITH CHECK (public.is_admin());
 
 DROP POLICY IF EXISTS "contratos_update_aceptar_reglas" ON public.contratos;
-CREATE POLICY "contratos_update_aceptar_reglas"
-    ON public.contratos FOR UPDATE
-    USING (inquilino_id = (SELECT auth.uid()))
-    WITH CHECK (inquilino_id = (SELECT auth.uid()));
 
--- Politicas para PAGOS
+-- Politicas para PAGOS (inquilino solo puede insertar comprobante YAPE EN_REVISION; nunca UPDATE)
 DROP POLICY IF EXISTS "pagos_select_inquilino_o_admin" ON public.pagos;
 CREATE POLICY "pagos_select_inquilino_o_admin"
     ON public.pagos FOR SELECT
@@ -256,24 +305,35 @@ DROP POLICY IF EXISTS "pagos_insert_inquilino_o_admin" ON public.pagos;
 CREATE POLICY "pagos_insert_inquilino_o_admin"
     ON public.pagos FOR INSERT
     WITH CHECK (
-        inquilino_id = (SELECT auth.uid()) 
-        OR public.is_admin()
+        public.is_admin()
+        OR (
+            inquilino_id = (SELECT auth.uid())
+            AND estado = 'EN_REVISION'
+            AND metodo_pago = 'YAPE'
+            AND fecha_revision IS NULL
+            AND EXISTS (
+                SELECT 1
+                FROM public.contratos c
+                WHERE c.id = pagos.contrato_id
+                  AND c.inquilino_id = (SELECT auth.uid())
+                  AND c.estado = 'ACTIVO'
+            )
+        )
     );
 
 DROP POLICY IF EXISTS "pagos_update_inquilino_o_admin" ON public.pagos;
-CREATE POLICY "pagos_update_inquilino_o_admin"
+DROP POLICY IF EXISTS "pagos_update_admin" ON public.pagos;
+CREATE POLICY "pagos_update_admin"
     ON public.pagos FOR UPDATE
-    USING (
-        inquilino_id = (SELECT auth.uid()) 
-        OR public.is_admin()
-    );
+    USING (public.is_admin())
+    WITH CHECK (public.is_admin());
 
 DROP POLICY IF EXISTS "pagos_delete_admin" ON public.pagos;
 CREATE POLICY "pagos_delete_admin"
     ON public.pagos FOR DELETE
     USING (public.is_admin());
 
--- Politicas para INCIDENCIAS
+-- Politicas para INCIDENCIAS (inquilino solo reporta en su propio cuarto con estado REPORTADO)
 DROP POLICY IF EXISTS "incidencias_select_inquilino_o_admin" ON public.incidencias;
 CREATE POLICY "incidencias_select_inquilino_o_admin"
     ON public.incidencias FOR SELECT
@@ -286,14 +346,27 @@ DROP POLICY IF EXISTS "incidencias_insert_inquilino_o_admin" ON public.incidenci
 CREATE POLICY "incidencias_insert_inquilino_o_admin"
     ON public.incidencias FOR INSERT
     WITH CHECK (
-        inquilino_id = (SELECT auth.uid()) 
-        OR public.is_admin()
+        public.is_admin()
+        OR (
+            inquilino_id = (SELECT auth.uid())
+            AND estado = 'REPORTADO'
+            AND fecha_solucion IS NULL
+            AND notas_admin IS NULL
+            AND EXISTS (
+                SELECT 1
+                FROM public.contratos c
+                WHERE c.cuarto_id = incidencias.cuarto_id
+                  AND c.inquilino_id = (SELECT auth.uid())
+                  AND c.estado = 'ACTIVO'
+            )
+        )
     );
 
 DROP POLICY IF EXISTS "incidencias_update_admin" ON public.incidencias;
 CREATE POLICY "incidencias_update_admin"
     ON public.incidencias FOR UPDATE
-    USING (public.is_admin());
+    USING (public.is_admin())
+    WITH CHECK (public.is_admin());
 
 DROP POLICY IF EXISTS "incidencias_delete_admin" ON public.incidencias;
 CREATE POLICY "incidencias_delete_admin"

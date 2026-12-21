@@ -14,13 +14,9 @@ export const LegalTermsModal: React.FC<LegalTermsModalProps> = ({ contratoId, on
 
   const acceptMutation = useMutation({
     mutationFn: async () => {
-      const { error } = await supabase
-        .from('contratos')
-        .update({
-          reglas_aceptadas: true,
-          fecha_aceptacion_reglas: new Date().toISOString(),
-        })
-        .eq('id', contratoId);
+      const { error } = await supabase.rpc('aceptar_reglas_contrato', {
+        p_contrato_id: contratoId,
+      });
 
       if (error) throw error;
     },
