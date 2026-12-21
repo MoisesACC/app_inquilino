@@ -3,9 +3,12 @@ import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { Contrato, Cuarto, Incidencia } from '../../types/database';
 import { compressImage } from '../../utils/compressImage';
+import { getSignedStorageUrl } from '../../utils/storage';
 import { formatDate } from '../../utils/formatters';
 import { Badge } from '../Badge';
-import { Upload, Loader2, HelpCircle } from 'lucide-react';
+import { Modal } from '../ui/Modal';
+import { useToast } from '../ui/Toast';
+import { Upload, Loader2, HelpCircle, Eye, ExternalLink } from 'lucide-react';
 
 interface ReportarIncidenciaProps {
   contrato: Contrato & { cuartos?: Cuarto };
@@ -15,13 +18,29 @@ interface ReportarIncidenciaProps {
 
 export const ReportarIncidencia: React.FC<ReportarIncidenciaProps> = ({ contrato, userId, onOpenHelp }) => {
   const queryClient = useQueryClient();
+  const { showToast } = useToast();
   const [titulo, setTitulo] = useState('');
   const [descripcion, setDescripcion] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [compressedSizeKb, setCompressedSizeKb] = useState<number | null>(null);
   const [isCompressing, setIsCompressing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [fotoModalUrl, setFotoModalUrl] = useState<string | null>(null);
+  const [loadingFotoId, setLoadingFotoId] = useState<string | null>(null);
+
+  const handleVerFoto = async (incId: string, storedPath: string) => {
+    try {
+      setLoadingFotoId(incId);
+      const signedUrl = await getSignedStorageUrl('fotos-incidencias', storedPath);
+      setFotoModalUrl(signedUrl);
+    } catch {
+      showToast('No se pudo cargar la fotografia.', 'error');
+    } finally {
+      setLoadingFotoId(null);
+    }
+  };
 
   const { data: misIncidencias = [] } = useQuery<Incidencia[]>({
     queryKey: ['mis-incidencias', userId],
@@ -46,6 +65,7 @@ export const ReportarIncidencia: React.FC<ReportarIncidenciaProps> = ({ contrato
     try {
       const compressed = await compressImage(file);
       setSelectedFile(compressed);
+      setCompressedSizeKb(Math.round(compressed.size / 1024));
       setPreviewUrl(URL.createObjectURL(compressed));
     } catch (err: any) {
       setErrorMsg(err.message || 'Error al procesar la imagen');
@@ -63,11 +83,12 @@ export const ReportarIncidencia: React.FC<ReportarIncidenciaProps> = ({ contrato
       let fotoPath: string | null = null;
 
       if (selectedFile) {
-        const filePath = `${userId}/${Date.now()}_incidencia.webp`;
+        const ext = selectedFile.name.split('.').pop() || 'webp';
+        const filePath = `${userId}/${Date.now()}_incidencia.${ext}`;
         const { error: storageError } = await supabase.storage
           .from('fotos-incidencias')
           .upload(filePath, selectedFile, {
-            contentType: 'image/webp',
+            contentType: selectedFile.type || 'image/webp',
             upsert: false,
           });
 
@@ -188,7 +209,9 @@ export const ReportarIncidencia: React.FC<ReportarIncidenciaProps> = ({ contrato
               <img src={previewUrl} alt="Preview" className="w-12 h-12 object-cover rounded border border-zinc-200 dark:border-zinc-700" />
               <div className="text-xs">
                 <p className="font-medium text-zinc-900 dark:text-zinc-100">Fotografia lista para adjuntar</p>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Optimizada a resolucion segura</p>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
+                  {compressedSizeKb ? `Peso optimizado: ${compressedSizeKb} KB` : 'Optimizada a resolucion nitida'}
+                </p>
               </div>
             </div>
           )}
@@ -250,14 +273,57 @@ export const ReportarIncidencia: React.FC<ReportarIncidenciaProps> = ({ contrato
                   </Badge>
                 </div>
                 <p className="text-zinc-600 dark:text-zinc-300">{inc.descripcion}</p>
-                <p className="text-[11px] text-zinc-400 dark:text-zinc-500 pt-1">
-                  Fecha de registro: {formatDate(inc.fecha_reporte)}
-                </p>
+                <div className="flex items-center justify-between pt-1">
+                  <p className="text-[11px] text-zinc-400 dark:text-zinc-500 tabular-nums">
+                    Fecha de registro: {formatDate(inc.fecha_reporte)}
+                  </p>
+                  {inc.foto_url && (
+                    <button
+                      type="button"
+                      onClick={() => handleVerFoto(inc.id, inc.foto_url!)}
+                      disabled={loadingFotoId === inc.id}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-900/5 dark:hover:bg-white/10 px-2.5 py-1 rounded-lg transition-colors disabled:opacity-50"
+                    >
+                      <Eye className="w-3.5 h-3.5 stroke-[1.75]" />
+                      {loadingFotoId === inc.id ? 'Cargando...' : 'Ver foto'}
+                    </button>
+                  )}
+                </div>
               </div>
             ))
           )}
         </div>
       </div>
+
+      <Modal
+        open={Boolean(fotoModalUrl)}
+        onClose={() => setFotoModalUrl(null)}
+        title="Fotografia Adjunta"
+        maxWidthClass="max-w-lg"
+      >
+        {fotoModalUrl && (
+          <div className="p-4 space-y-3">
+            <div className="max-h-[72dvh] overflow-auto flex items-center justify-center bg-zinc-100 dark:bg-zinc-950 rounded-xl p-2">
+              <img
+                src={fotoModalUrl}
+                alt="Fotografia de averia"
+                className="rounded-lg max-w-full h-auto object-contain"
+              />
+            </div>
+            <div className="flex justify-end">
+              <a
+                href={fotoModalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 px-3 py-1.5 rounded-lg transition-colors"
+              >
+                <ExternalLink className="w-3.5 h-3.5 stroke-[1.75]" />
+                Abrir imagen completa
+              </a>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 };

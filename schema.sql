@@ -317,14 +317,14 @@ VALUES
         'comprobantes-yape', 
         'comprobantes-yape', 
         false, 
-        524288, 
+        2097152, 
         ARRAY['image/webp', 'image/jpeg', 'image/png']
     ),
     (
         'fotos-incidencias', 
         'fotos-incidencias', 
         false, 
-        524288, 
+        2097152, 
         ARRAY['image/webp', 'image/jpeg', 'image/png']
     )
 ON CONFLICT (id) DO UPDATE SET

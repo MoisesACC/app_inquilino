@@ -9,7 +9,7 @@ import { Modal } from '../ui/Modal';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Select } from '../ui/Select';
 import { useToast } from '../ui/Toast';
-import { Check, X, Eye, MessageSquare, Plus } from 'lucide-react';
+import { Check, X, Eye, MessageSquare, Plus, ExternalLink } from 'lucide-react';
 
 export const PagosAdmin: React.FC = () => {
   const queryClient = useQueryClient();
@@ -410,20 +410,31 @@ export const PagosAdmin: React.FC = () => {
         open={Boolean(comprobanteModalUrl)}
         onClose={() => setComprobanteModalUrl(null)}
         title="Constancia de Transferencia Yape"
-        maxWidthClass="max-w-sm"
+        maxWidthClass="max-w-lg"
       >
         {comprobanteModalUrl && (
           <div className="p-4 space-y-3">
-            <div className="max-h-[70vh] overflow-auto flex items-center justify-center bg-zinc-100 dark:bg-zinc-950 rounded-lg p-2">
+            <div className="max-h-[72dvh] overflow-auto flex items-center justify-center bg-zinc-100 dark:bg-zinc-950 rounded-xl p-2">
               <img
                 src={comprobanteModalUrl}
                 alt="Comprobante Yape"
-                className="rounded max-w-full h-auto object-contain"
+                className="rounded-lg max-w-full h-auto object-contain"
               />
             </div>
-            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 text-center">
-              Verifique titular, hora, codigo de operacion y abono efectivo en su app bancaria antes de confirmar.
-            </p>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                Verifique titular, hora, codigo de operacion y abono efectivo antes de aprobar.
+              </p>
+              <a
+                href={comprobanteModalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 px-3 py-1.5 rounded-lg transition-colors shrink-0"
+              >
+                <ExternalLink className="w-3.5 h-3.5 stroke-[1.75]" />
+                Abrir completa
+              </a>
+            </div>
           </div>
         )}
       </Modal>

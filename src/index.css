@@ -52,27 +52,89 @@
   input[type="month"]::-webkit-date-and-time-value {
     text-align: left;
   }
+
+  /* Prevenir zoom automatico en iOS Safari al enfocar cualquier campo */
+  @media (max-width: 639px) {
+    input,
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
+  }
 }
 
-/* Utilidades Liquid Glass sobrias (Safari, Chrome y Brave) */
+/* Utilidades Liquid Glass estilo iOS (Safari, Chrome y Brave) */
 .glass-bar {
-  background-color: rgba(255, 255, 255, 0.72);
-  -webkit-backdrop-filter: blur(22px) saturate(165%);
-  backdrop-filter: blur(22px) saturate(165%);
-  border-color: rgba(255, 255, 255, 0.7);
+  background-color: rgba(255, 255, 255, 0.56);
+  -webkit-backdrop-filter: blur(16px) saturate(1.8) brightness(1.08) contrast(1.03);
+  backdrop-filter: blur(16px) saturate(1.8) brightness(1.08) contrast(1.03);
+  border-color: rgba(255, 255, 255, 0.72);
   box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.85),
-    0 1px 3px 0 rgba(0, 0, 0, 0.04);
+    inset 0 0 0 1px rgba(255, 255, 255, 0.5),
+    inset 1.5px 1.5px 0 rgba(255, 255, 255, 0.8),
+    inset 0 0 14px rgba(255, 255, 255, 0.25),
+    0 10px 30px -10px rgba(0, 0, 0, 0.14);
 }
 
 .dark .glass-bar {
-  background-color: rgba(24, 24, 27, 0.68);
-  -webkit-backdrop-filter: blur(22px) saturate(165%);
-  backdrop-filter: blur(22px) saturate(165%);
-  border-color: rgba(255, 255, 255, 0.09);
+  background-color: rgba(24, 24, 27, 0.48);
+  -webkit-backdrop-filter: blur(16px) saturate(1.8) brightness(1.1) contrast(1.04);
+  backdrop-filter: blur(16px) saturate(1.8) brightness(1.1) contrast(1.04);
+  border-color: rgba(255, 255, 255, 0.14);
   box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.08),
-    0 8px 24px -8px rgba(0, 0, 0, 0.55);
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    inset 1px 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 0 14px rgba(255, 255, 255, 0.05),
+    0 12px 32px -10px rgba(0, 0, 0, 0.65);
+}
+
+/* Lente / pildora Liquid Glass arrastrable del dock movil */
+.lg-dock {
+  background-color: rgba(255, 255, 255, 0.42);
+  -webkit-backdrop-filter: blur(12px) saturate(1.8) brightness(1.1) contrast(1.04);
+  backdrop-filter: blur(12px) saturate(1.8) brightness(1.1) contrast(1.04);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.55),
+    inset 1.5px 1.5px 0 rgba(255, 255, 255, 0.85),
+    inset 0 0 12px rgba(255, 255, 255, 0.24),
+    0 12px 32px rgba(0, 0, 0, 0.18);
+}
+
+.dark .lg-dock {
+  background-color: rgba(255, 255, 255, 0.04);
+  -webkit-backdrop-filter: blur(10px) saturate(1.8) brightness(1.12) contrast(1.05);
+  backdrop-filter: blur(10px) saturate(1.8) brightness(1.12) contrast(1.05);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.15),
+    inset 1.5px 1.5px 0 rgba(255, 255, 255, 0.32),
+    inset 0 0 12px rgba(255, 255, 255, 0.12),
+    0 12px 32px rgba(0, 0, 0, 0.55);
+}
+
+.lg-lens {
+  background-color: rgba(255, 255, 255, 0.68);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.9),
+    inset 1.5px 1.5px 0 rgba(255, 255, 255, 0.95),
+    0 4px 14px -2px rgba(0, 0, 0, 0.12);
+}
+
+.dark .lg-lens {
+  background-color: rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.24),
+    inset 1.5px 1.5px 0 rgba(255, 255, 255, 0.42),
+    inset 0 0 12px rgba(255, 255, 255, 0.16),
+    0 4px 16px -2px rgba(0, 0, 0, 0.45);
+}
+
+/* En Chromium se aplica el filtro SVG de refraccion sobre el dock */
+@supports (backdrop-filter: url(#lg-filter)) {
+  @media not all and (min-resolution: 0.001dpcm) {
+    .lg-dock {
+      backdrop-filter: blur(2px) url(#lg-filter) blur(4px) saturate(1.6) brightness(1.08);
+    }
+  }
 }
 
 .glass-card {

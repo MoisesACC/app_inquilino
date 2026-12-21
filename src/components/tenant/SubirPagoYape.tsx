@@ -3,9 +3,12 @@ import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { Contrato, Cuarto, Pago } from '../../types/database';
 import { compressImage } from '../../utils/compressImage';
+import { getSignedStorageUrl } from '../../utils/storage';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { Badge } from '../Badge';
-import { Upload, Loader2, HelpCircle } from 'lucide-react';
+import { Modal } from '../ui/Modal';
+import { useToast } from '../ui/Toast';
+import { Upload, Loader2, HelpCircle, Eye, ExternalLink } from 'lucide-react';
 
 interface SubirPagoYapeProps {
   contrato: Contrato & { cuartos?: Cuarto };
@@ -15,12 +18,27 @@ interface SubirPagoYapeProps {
 
 export const SubirPagoYape: React.FC<SubirPagoYapeProps> = ({ contrato, userId, onOpenHelp }) => {
   const queryClient = useQueryClient();
+  const { showToast } = useToast();
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [compressedSizeKb, setCompressedSizeKb] = useState<number | null>(null);
   const [periodo, setPeriodo] = useState(new Date().toISOString().substring(0, 7));
   const [isCompressing, setIsCompressing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [capturaModalUrl, setCapturaModalUrl] = useState<string | null>(null);
+  const [loadingCapturaId, setLoadingCapturaId] = useState<string | null>(null);
+
+  const handleVerCaptura = async (pagoId: string, storedPath: string) => {
+    try {
+      setLoadingCapturaId(pagoId);
+      const signedUrl = await getSignedStorageUrl('comprobantes-yape', storedPath);
+      setCapturaModalUrl(signedUrl);
+    } catch {
+      showToast('No se pudo cargar su comprobante.', 'error');
+    } finally {
+      setLoadingCapturaId(null);
+    }
+  };
 
   const montoBase = Number(contrato.monto_alquiler);
   const montoCable = contrato.incluye_cable ? Number(contrato.monto_cable) : 0;
@@ -62,11 +80,12 @@ export const SubirPagoYape: React.FC<SubirPagoYapeProps> = ({ contrato, userId, 
     mutationFn: async () => {
       if (!selectedFile) throw new Error('Debe adjuntar una captura');
 
-      const filePath = `${userId}/${Date.now()}_yape.webp`;
+      const ext = selectedFile.name.split('.').pop() || 'webp';
+      const filePath = `${userId}/${Date.now()}_yape.${ext}`;
       const { error: storageError } = await supabase.storage
         .from('comprobantes-yape')
         .upload(filePath, selectedFile, {
-          contentType: 'image/webp',
+          contentType: selectedFile.type || 'image/webp',
           upsert: false,
         });
 
@@ -212,52 +231,113 @@ export const SubirPagoYape: React.FC<SubirPagoYapeProps> = ({ contrato, userId, 
         </button>
       </div>
 
-      {/* Historial */}
+      {/* Historial propio del inquilino */}
       <div className="space-y-3">
-        <h3 className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider">
-          Mis registros de pago ({historial.length})
-        </h3>
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-xl divide-y divide-zinc-100 dark:divide-zinc-800 shadow-xs overflow-hidden">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider">
+            Mi historial de pagos ({historial.length})
+          </h3>
+          {historial.length > 0 && (
+            <span className="text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
+              Aprobados: {formatCurrency(historial.filter((h) => h.estado === 'APROBADO').reduce((acc, h) => acc + Number(h.monto_total), 0))}
+            </span>
+          )}
+        </div>
+        <div className="glass-card rounded-2xl divide-y divide-zinc-200/70 dark:divide-white/10 overflow-hidden">
           {historial.length === 0 ? (
-            <p className="p-4 text-xs text-zinc-400 dark:text-zinc-500 text-center">
+            <p className="p-5 text-xs text-zinc-400 dark:text-zinc-500 text-center">
               Sin operaciones registradas a la fecha.
             </p>
           ) : (
             historial.map((p) => (
-              <div key={p.id} className="p-3.5 flex items-center justify-between text-xs">
-                <div>
-                  <div className="font-medium text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
-                    <span>Periodo {p.periodo}</span>
-                    <Badge
-                      variant={
-                        p.estado === 'APROBADO'
-                          ? 'emerald'
+              <div key={p.id} className="p-3.5 space-y-2 text-xs">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="font-medium text-zinc-900 dark:text-zinc-100 flex flex-wrap items-center gap-2">
+                      <span>Periodo {p.periodo}</span>
+                      <Badge
+                        variant={
+                          p.estado === 'APROBADO'
+                            ? 'emerald'
+                            : p.estado === 'EN_REVISION'
+                            ? 'amber'
+                            : 'rose'
+                        }
+                      >
+                        {p.estado === 'APROBADO'
+                          ? 'Aprobado'
                           : p.estado === 'EN_REVISION'
-                          ? 'amber'
-                          : 'rose'
-                      }
+                          ? 'En revision'
+                          : p.estado === 'RECHAZADO'
+                          ? 'Rechazado'
+                          : 'Pendiente'}
+                      </Badge>
+                    </div>
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 tabular-nums">
+                      Metodo: {p.metodo_pago} · {formatDate(p.fecha_pago || p.created_at)}
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <span className="font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
+                      {formatCurrency(p.monto_total)}
+                    </span>
+                  </div>
+                </div>
+
+                {p.observaciones && (
+                  <p className="text-[11px] text-zinc-600 dark:text-zinc-400 bg-zinc-900/4 dark:bg-white/5 px-2.5 py-1.5 rounded-lg">
+                    {p.observaciones}
+                  </p>
+                )}
+
+                {p.comprobante_url && (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => handleVerCaptura(p.id, p.comprobante_url!)}
+                      disabled={loadingCapturaId === p.id}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-900/5 dark:hover:bg-white/10 px-2.5 py-1.5 rounded-lg transition-colors disabled:opacity-50"
                     >
-                      {p.estado === 'APROBADO'
-                        ? 'Aprobado'
-                        : p.estado === 'EN_REVISION'
-                        ? 'En revision'
-                        : 'Pendiente'}
-                    </Badge>
+                      <Eye className="w-3.5 h-3.5 stroke-[1.75]" />
+                      {loadingCapturaId === p.id ? 'Cargando...' : 'Ver mi captura'}
+                    </button>
                   </div>
-                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                    Metodo: {p.metodo_pago} · Registrado: {formatDate(p.created_at)}
-                  </div>
-                </div>
-                <div className="text-right">
-                  <span className="font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
-                    {formatCurrency(p.monto_total)}
-                  </span>
-                </div>
+                )}
               </div>
             ))
           )}
         </div>
       </div>
+
+      <Modal
+        open={Boolean(capturaModalUrl)}
+        onClose={() => setCapturaModalUrl(null)}
+        title="Mi Constancia de Pago"
+        maxWidthClass="max-w-lg"
+      >
+        {capturaModalUrl && (
+          <div className="p-4 space-y-3">
+            <div className="max-h-[72dvh] overflow-auto flex items-center justify-center bg-zinc-100 dark:bg-zinc-950 rounded-xl p-2">
+              <img
+                src={capturaModalUrl}
+                alt="Constancia de pago"
+                className="rounded-lg max-w-full h-auto object-contain"
+              />
+            </div>
+            <div className="flex justify-end">
+              <a
+                href={capturaModalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 px-3 py-1.5 rounded-lg transition-colors"
+              >
+                <ExternalLink className="w-3.5 h-3.5 stroke-[1.75]" />
+                Abrir imagen completa
+              </a>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 };

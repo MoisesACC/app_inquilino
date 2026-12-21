@@ -7,7 +7,7 @@ import { getSignedStorageUrl } from '../../utils/storage';
 import { Badge } from '../Badge';
 import { Modal } from '../ui/Modal';
 import { useToast } from '../ui/Toast';
-import { CheckCircle2, Clock, Eye } from 'lucide-react';
+import { CheckCircle2, Clock, Eye, ExternalLink } from 'lucide-react';
 
 export const IncidenciasAdmin: React.FC = () => {
   const queryClient = useQueryClient();
@@ -184,16 +184,27 @@ export const IncidenciasAdmin: React.FC = () => {
         open={Boolean(fotoModalUrl)}
         onClose={() => setFotoModalUrl(null)}
         title="Fotografia de Averia Adjunta"
-        maxWidthClass="max-w-sm"
+        maxWidthClass="max-w-lg"
       >
         {fotoModalUrl && (
-          <div className="p-4">
-            <div className="max-h-[70vh] overflow-auto flex items-center justify-center bg-zinc-100 dark:bg-zinc-950 rounded-lg p-2">
+          <div className="p-4 space-y-3">
+            <div className="max-h-[72dvh] overflow-auto flex items-center justify-center bg-zinc-100 dark:bg-zinc-950 rounded-xl p-2">
               <img
                 src={fotoModalUrl}
                 alt="Foto incidencia"
-                className="rounded max-w-full h-auto object-contain"
+                className="rounded-lg max-w-full h-auto object-contain"
               />
+            </div>
+            <div className="flex justify-end">
+              <a
+                href={fotoModalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 px-3 py-1.5 rounded-lg transition-colors"
+              >
+                <ExternalLink className="w-3.5 h-3.5 stroke-[1.75]" />
+                Abrir imagen completa
+              </a>
             </div>
           </div>
         )}

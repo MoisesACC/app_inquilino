@@ -9,6 +9,7 @@ import { LegalTermsModal } from './components/LegalTermsModal';
 import { ResetPasswordModal } from './components/ResetPasswordModal';
 import { OnboardingTour, hasLocalOnboardingDone } from './components/OnboardingTour';
 import { HelpCenterModal } from './components/HelpCenterModal';
+import { LiquidGlassFilter } from './components/LiquidGlassFilter';
 import { Theme, getInitialTheme, applyTheme } from './utils/theme';
 
 // Vistas Admin
@@ -183,6 +184,7 @@ export const App: React.FC = () => {
 
   return (
     <div className="min-h-dvh flex flex-col text-zinc-900 dark:text-zinc-100 pb-24 md:pb-8 transition-colors selection:bg-zinc-900 selection:text-white dark:selection:bg-zinc-100 dark:selection:text-zinc-900">
+      <LiquidGlassFilter />
       <Header
         perfil={perfil}
         theme={theme}
