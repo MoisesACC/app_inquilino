@@ -2,8 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './lib/supabase';
-import { Perfil, Contrato, Cuarto, Pago } from './types/database';
-import { getPeruCurrentPeriod } from './utils/formatters';
+import { Perfil, Contrato, Cuarto, Pago, Incidencia, GastoInmueble } from './types/database';
+import { formatCurrency, formatDate, getBillingCycleStatus, getPeruCurrentPeriod } from './utils/formatters';
 import { Header } from './components/Header';
 import { BottomNav } from './components/BottomNav';
 import { AuthScreen } from './components/AuthScreen';
@@ -12,6 +12,7 @@ import { ResetPasswordModal } from './components/ResetPasswordModal';
 import { OnboardingTour, hasLocalOnboardingDone } from './components/OnboardingTour';
 import { HelpCenterModal } from './components/HelpCenterModal';
 import { PerfilModal } from './components/PerfilModal';
+import { NotificacionesModal, NotificationItem } from './components/NotificacionesModal';
 import { LiquidGlassFilter } from './components/LiquidGlassFilter';
 import { Theme, getInitialTheme, applyTheme } from './utils/theme';
 
@@ -36,6 +37,8 @@ export const App: React.FC = () => {
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpQuery, setHelpQuery] = useState('');
   const [profileOpen, setProfileOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [readNotifIds, setReadNotifIds] = useState<string[]>([]);
 
   // Inicializar tema visual
   useEffect(() => {
@@ -163,6 +166,191 @@ export const App: React.FC = () => {
     enabled: perfil?.rol === 'ADMIN',
   });
 
+  // 6. Centro de Notificaciones (Admin e Inquilino)
+  const periodoActual = getPeruCurrentPeriod();
+  const { data: notificationItems = [] } = useQuery<NotificationItem[]>({
+    queryKey: ['notificaciones-centro', session?.user?.id, perfil?.rol, periodoActual],
+    queryFn: async () => {
+      if (!session?.user?.id || !perfil) return [];
+      const items: NotificationItem[] = [];
+
+      if (perfil.rol === 'ADMIN') {
+        const [pagosRevRes, incRes, contratosRes, gastosRes] = await Promise.all([
+          supabase
+            .from('pagos')
+            .select('id, periodo, monto_total, created_at, perfiles(nombre_completo, email), contratos(cuartos(numero))')
+            .eq('estado', 'EN_REVISION')
+            .order('created_at', { ascending: false })
+            .limit(10),
+          supabase
+            .from('incidencias')
+            .select('id, titulo, fecha_reporte, cuartos(numero)')
+            .eq('estado', 'REPORTADO')
+            .order('fecha_reporte', { ascending: false })
+            .limit(10),
+          supabase
+            .from('contratos')
+            .select('id, dia_corte, reglas_aceptadas, monto_alquiler, incluye_cable, monto_cable, perfiles(nombre_completo, email), cuartos(numero)')
+            .eq('estado', 'ACTIVO'),
+          supabase
+            .from('gastos_inmueble')
+            .select('*')
+            .eq('categoria', 'AUTOVALUO')
+            .eq('estado', 'PENDIENTE')
+            .eq('anio', Number(periodoActual.slice(0, 4))),
+        ]);
+
+        ((pagosRevRes.data as unknown as Pago[]) || []).forEach((p) => {
+          items.push({
+            id: `admin-pago-rev-${p.id}`,
+            category: 'pago',
+            severity: 'amber',
+            title: `Comprobante Yape por revisar · ${p.contratos?.cuartos?.numero || 'Habitacion'}`,
+            description: `${p.perfiles?.nombre_completo || p.perfiles?.email || 'Inquilino'} envio ${formatCurrency(p.monto_total)} (${p.periodo}).`,
+            targetTab: 'pagos',
+            dateLabel: formatDate(p.created_at),
+          });
+        });
+
+        ((incRes.data as unknown as Incidencia[]) || []).forEach((inc) => {
+          items.push({
+            id: `admin-inc-${inc.id}`,
+            category: 'averia',
+            severity: 'rose',
+            title: `Averia reportada · ${inc.cuartos?.numero || 'Habitacion'}`,
+            description: inc.titulo,
+            targetTab: 'incidencias',
+            dateLabel: formatDate(inc.fecha_reporte),
+          });
+        });
+
+        ((contratosRes.data as unknown as (Contrato & { perfiles?: Perfil; cuartos?: Cuarto })[]) || [])
+          .filter((c) => !c.reglas_aceptadas)
+          .forEach((c) => {
+            items.push({
+              id: `admin-reglas-${c.id}`,
+              category: 'contrato',
+              severity: 'zinc',
+              title: `Normas pendientes · ${c.cuartos?.numero || 'Habitacion'}`,
+              description: `${c.perfiles?.nombre_completo || c.perfiles?.email || 'Inquilino'} aun no acepta los terminos en el portal.`,
+              targetTab: 'contratos',
+            });
+          });
+
+        const mesActual = Number(periodoActual.slice(5, 7));
+        if (mesActual >= 1 && mesActual <= 4) {
+          ((gastosRes.data as unknown as GastoInmueble[]) || []).forEach((g) => {
+            items.push({
+              id: `admin-autovaluo-${g.id}`,
+              category: 'autovaluo',
+              severity: 'amber',
+              title: `Autovaluo ${g.anio} pendiente`,
+              description: `${g.concepto} por ${formatCurrency(g.monto)}.`,
+              targetTab: 'cuartos',
+              dateLabel: g.fecha_vencimiento ? `Referencia: ${formatDate(g.fecha_vencimiento)}` : undefined,
+            });
+          });
+        }
+      } else {
+        const [pagosRes, incRes] = await Promise.all([
+          supabase
+            .from('pagos')
+            .select('*')
+            .eq('inquilino_id', session.user.id)
+            .in('estado', ['APROBADO', 'RECHAZADO'])
+            .order('updated_at', { ascending: false })
+            .limit(5),
+          supabase
+            .from('incidencias')
+            .select('*')
+            .eq('inquilino_id', session.user.id)
+            .in('estado', ['EN_PROCESO', 'SOLUCIONADO'])
+            .order('fecha_reporte', { ascending: false })
+            .limit(5),
+        ]);
+
+        if (contratoActivo) {
+          const ciclo = getBillingCycleStatus(contratoActivo.dia_corte, ultimoPago);
+          if (ciclo.estado === 'VENCIDO') {
+            items.push({
+              id: `tenant-vencido-${periodoActual}`,
+              category: 'pago',
+              severity: 'rose',
+              title: `Cuota vencida (${periodoActual})`,
+              description: `Su fecha de corte fue el ${formatDate(ciclo.fechaCorteISO)}. Adjunte su constancia de Yape.`,
+              targetTab: 'pagos',
+            });
+          }
+        }
+
+        ((pagosRes.data as Pago[]) || []).forEach((p) => {
+          items.push({
+            id: `tenant-pago-${p.id}-${p.estado}`,
+            category: 'pago',
+            severity: p.estado === 'APROBADO' ? 'emerald' : 'rose',
+            title:
+              p.estado === 'APROBADO'
+                ? `Pago aprobado · ${p.periodo}`
+                : `Comprobante rechazado · ${p.periodo}`,
+            description:
+              p.estado === 'APROBADO'
+                ? `Se registro su abono de ${formatCurrency(p.monto_total)} (${p.metodo_pago}).`
+                : p.observaciones || 'Revise su captura y vuelva a enviarla.',
+            targetTab: 'pagos',
+            dateLabel: formatDate(p.fecha_pago || p.updated_at),
+          });
+        });
+
+        ((incRes.data as Incidencia[]) || []).forEach((inc) => {
+          items.push({
+            id: `tenant-inc-${inc.id}-${inc.estado}`,
+            category: 'averia',
+            severity: inc.estado === 'SOLUCIONADO' ? 'emerald' : 'amber',
+            title:
+              inc.estado === 'SOLUCIONADO'
+                ? `Averia solucionada: ${inc.titulo}`
+                : `Averia en atencion: ${inc.titulo}`,
+            description: inc.notas_admin || 'La administracion actualizo el estado de su reporte.',
+            targetTab: 'incidencias',
+            dateLabel: formatDate(inc.fecha_solucion || inc.fecha_reporte),
+          });
+        });
+      }
+
+      return items;
+    },
+    enabled: !!session?.user?.id && !!perfil,
+  });
+
+  // Cargar IDs de notificaciones leidas desde localStorage
+  useEffect(() => {
+    if (!session?.user?.id) return;
+    try {
+      const raw = localStorage.getItem(`alquileres_notif_read_${session.user.id}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) setReadNotifIds(parsed);
+      }
+    } catch {
+      // No-op
+    }
+  }, [session?.user?.id]);
+
+  const markNotifRead = (ids: string[]) => {
+    if (!session?.user?.id) return;
+    const merged = Array.from(new Set([...readNotifIds, ...ids])).slice(-100);
+    setReadNotifIds(merged);
+    try {
+      localStorage.setItem(`alquileres_notif_read_${session.user.id}`, JSON.stringify(merged));
+    } catch {
+      // No-op
+    }
+  };
+
+  const unreadNotificationsCount = notificationItems.filter(
+    (item) => !readNotifIds.includes(item.id)
+  ).length;
+
   // Inicializar pestana por defecto segun rol
   useEffect(() => {
     if (perfil) {
@@ -200,6 +388,21 @@ export const App: React.FC = () => {
           setHelpOpen(true);
         }}
         onOpenProfile={() => setProfileOpen(true)}
+        onOpenNotifications={() => setNotificationsOpen(true)}
+        unreadNotificationsCount={unreadNotificationsCount}
+      />
+
+      <NotificacionesModal
+        open={notificationsOpen}
+        onClose={() => setNotificationsOpen(false)}
+        items={notificationItems}
+        readIds={readNotifIds}
+        onSelectItem={(item) => {
+          markNotifRead([item.id]);
+          setNotificationsOpen(false);
+          setActiveTab(item.targetTab);
+        }}
+        onMarkAllRead={() => markNotifRead(notificationItems.map((i) => i.id))}
       />
 
       <PerfilModal

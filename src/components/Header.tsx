@@ -1,5 +1,5 @@
 import React from 'react';
-import { LogOut, Home, Sun, Moon, HelpCircle, User } from 'lucide-react';
+import { LogOut, Home, Sun, Moon, HelpCircle, User, Bell } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { Perfil } from '../types/database';
 import { Badge } from './Badge';
@@ -11,6 +11,8 @@ interface HeaderProps {
   onToggleTheme: () => void;
   onOpenHelp: () => void;
   onOpenProfile: () => void;
+  onOpenNotifications: () => void;
+  unreadNotificationsCount?: number;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -19,6 +21,8 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleTheme,
   onOpenHelp,
   onOpenProfile,
+  onOpenNotifications,
+  unreadNotificationsCount = 0,
 }) => {
   const handleSignOut = async () => {
     await supabase.auth.signOut();
@@ -52,6 +56,22 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
 
           <div className="h-4 w-px bg-zinc-300/70 dark:bg-zinc-700/70 hidden sm:block" />
+
+          {/* Notificaciones */}
+          <button
+            type="button"
+            onClick={onOpenNotifications}
+            title="Notificaciones"
+            aria-label="Abrir notificaciones"
+            className="relative min-h-[40px] min-w-[40px] flex items-center justify-center text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-900/5 dark:hover:bg-white/10 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 dark:focus-visible:ring-zinc-100"
+          >
+            <Bell className="w-4 h-4 stroke-[1.75]" />
+            {unreadNotificationsCount > 0 && (
+              <span className="absolute top-1.5 right-1.5 min-w-[15px] h-[15px] px-1 rounded-full bg-rose-600 text-white text-[9px] font-semibold flex items-center justify-center tabular-nums">
+                {unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}
+              </span>
+            )}
+          </button>
 
           {/* Mi Perfil */}
           <button

@@ -9,8 +9,9 @@ import { Modal } from '../ui/Modal';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { useToast } from '../ui/Toast';
 import { EditarContratoModal } from './EditarContratoModal';
+import { CrearUsuarioModal } from './CrearUsuarioModal';
 import { descargarPdfContratoIndividual, descargarPdfReporteGlobal } from '../../utils/pdfGenerator';
-import { FileCheck, FileX, Edit2, KeyRound, Copy, RefreshCw, MessageSquare, FileDown } from 'lucide-react';
+import { FileCheck, FileX, Edit2, KeyRound, Copy, RefreshCw, MessageSquare, FileDown, UserPlus, Shield, Users } from 'lucide-react';
 
 function generarClaveTemporal(nombre?: string | null): string {
   const base = (nombre || 'Inquilino')
@@ -40,6 +41,21 @@ export const ContratosAdmin: React.FC<ContratosAdminProps> = ({ adminPerfil }) =
   const [telefonoInput, setTelefonoInput] = useState('');
   const [dniInput, setDniInput] = useState('');
   const [exportingGlobal, setExportingGlobal] = useState(false);
+  const [showCrearUsuario, setShowCrearUsuario] = useState(false);
+  const [filtroRolCuenta, setFiltroRolCuenta] = useState<'TODOS' | 'ADMIN' | 'INQUILINO'>('TODOS');
+
+  const { data: todosPerfiles = [] } = useQuery<Perfil[]>({
+    queryKey: ['perfiles-todos'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('perfiles')
+        .select('*')
+        .order('rol', { ascending: true })
+        .order('nombre_completo', { ascending: true });
+      if (error) throw error;
+      return data || [];
+    },
+  });
 
   const { data: cuartos = [] } = useQuery<Cuarto[]>({
     queryKey: ['cuartos'],
@@ -104,6 +120,7 @@ export const ContratosAdmin: React.FC<ContratosAdminProps> = ({ adminPerfil }) =
       queryClient.invalidateQueries({ queryKey: ['contratos-admin-list'] });
       queryClient.invalidateQueries({ queryKey: ['contratos-activos'] });
       queryClient.invalidateQueries({ queryKey: ['perfiles-inquilinos'] });
+      queryClient.invalidateQueries({ queryKey: ['perfiles-todos'] });
       setEditingPerfil(null);
     },
   });
@@ -187,15 +204,25 @@ export const ContratosAdmin: React.FC<ContratosAdminProps> = ({ adminPerfil }) =
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleDescargarReporteGlobal}
-          disabled={exportingGlobal}
-          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-900 transition-colors disabled:opacity-50 self-start sm:self-auto"
-        >
-          <FileDown className="w-3.5 h-3.5 stroke-[1.75]" />
-          {exportingGlobal ? 'Generando PDF...' : 'Reporte global PDF'}
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => setShowCrearUsuario(true)}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+          >
+            <UserPlus className="w-3.5 h-3.5 stroke-[1.75]" />
+            Crear cuenta
+          </button>
+          <button
+            type="button"
+            onClick={handleDescargarReporteGlobal}
+            disabled={exportingGlobal}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-900 transition-colors disabled:opacity-50"
+          >
+            <FileDown className="w-3.5 h-3.5 stroke-[1.75]" />
+            {exportingGlobal ? 'Generando PDF...' : 'Reporte global PDF'}
+          </button>
+        </div>
       </div>
 
       <div className="space-y-3">
@@ -349,6 +376,90 @@ export const ContratosAdmin: React.FC<ContratosAdminProps> = ({ adminPerfil }) =
         )}
       </div>
 
+      {/* Directorio de Cuentas (Administradores Familiares e Inquilinos) */}
+      <div className="space-y-3 pt-4 border-t border-zinc-200 dark:border-zinc-800">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Users className="w-4 h-4 stroke-[1.75] text-zinc-600 dark:text-zinc-400" />
+            <h3 className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 uppercase tracking-wider">
+              Cuentas y accesos registrados ({todosPerfiles.length})
+            </h3>
+          </div>
+          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 self-start">
+            {(['TODOS', 'ADMIN', 'INQUILINO'] as const).map((f) => (
+              <button
+                key={f}
+                type="button"
+                onClick={() => setFiltroRolCuenta(f)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors ${
+                  filtroRolCuenta === f
+                    ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-xs'
+                    : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
+                }`}
+              >
+                {f === 'TODOS' ? 'Todos' : f === 'ADMIN' ? 'Administradores' : 'Inquilinos'}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {todosPerfiles
+            .filter((p) => filtroRolCuenta === 'TODOS' || p.rol === filtroRolCuenta)
+            .map((u) => (
+              <div
+                key={u.id}
+                className="bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-xl p-3 flex items-start justify-between gap-3 text-xs"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                      {u.nombre_completo || u.email}
+                    </span>
+                    <Badge variant={u.rol === 'ADMIN' ? 'zinc' : 'emerald'}>
+                      {u.rol === 'ADMIN' ? (
+                        <span className="inline-flex items-center gap-1">
+                          <Shield className="w-3 h-3 stroke-[1.75]" />
+                          Admin
+                        </span>
+                      ) : (
+                        'Inquilino'
+                      )}
+                    </Badge>
+                  </div>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">{u.email}</p>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
+                    Tel: {u.telefono || 'No reg.'} · DNI: {u.dni || 'No reg.'}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => iniciarEdicionPerfil(u)}
+                    title="Editar datos de usuario"
+                    aria-label="Editar datos de usuario"
+                    className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                  >
+                    <Edit2 className="w-3.5 h-3.5 stroke-[1.75]" />
+                  </button>
+                  {u.rol === 'INQUILINO' && (
+                    <button
+                      type="button"
+                      onClick={() => abrirModalClaveTemporal(u)}
+                      title="Asignar clave temporal"
+                      aria-label="Asignar clave temporal"
+                      className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                    >
+                      <KeyRound className="w-3.5 h-3.5 stroke-[1.75]" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+        </div>
+      </div>
+
       {/* Modal Editar Datos del Inquilino */}
       <Modal
         open={Boolean(editingPerfil)}
@@ -425,6 +536,11 @@ export const ContratosAdmin: React.FC<ContratosAdminProps> = ({ adminPerfil }) =
         open={Boolean(editingContrato)}
         onClose={() => setEditingContrato(null)}
         contrato={editingContrato}
+      />
+
+      <CrearUsuarioModal
+        open={showCrearUsuario}
+        onClose={() => setShowCrearUsuario(false)}
       />
 
       <Modal

@@ -21,10 +21,10 @@ export async function compressImage(
     file.name.substring(0, file.name.lastIndexOf('.')) || file.name || 'imagen';
 
   const baseOptions = {
-    maxSizeMB: customOptions?.maxSizeMB ?? 0.45, // ~450 KB para texto y detalles nitidos
-    maxWidthOrHeight: customOptions?.maxWidthOrHeight ?? 1600,
+    maxSizeMB: customOptions?.maxSizeMB ?? 0.65, // ~650 KB para vouchers Yape y texto fino nitido
+    maxWidthOrHeight: customOptions?.maxWidthOrHeight ?? 2048,
     useWebWorker: customOptions?.useWebWorker ?? true,
-    initialQuality: 0.88,
+    initialQuality: 0.92,
   };
 
   try {
@@ -38,22 +38,22 @@ export async function compressImage(
     const webpFailed = resultBlob.type && resultBlob.type !== 'image/webp';
     if (webpFailed || resultBlob.size > MAX_HARD_BYTES) {
       resultBlob = await imageCompression(file, {
-        maxSizeMB: 0.45,
-        maxWidthOrHeight: 1440,
+        maxSizeMB: 0.65,
+        maxWidthOrHeight: 1920,
         useWebWorker: true,
         fileType: 'image/jpeg',
-        initialQuality: 0.82,
+        initialQuality: 0.88,
       });
     }
 
     // Ultimo seguro si la foto original es muy grande
     if (resultBlob.size > MAX_HARD_BYTES) {
       resultBlob = await imageCompression(file, {
-        maxSizeMB: 0.35,
-        maxWidthOrHeight: 1280,
+        maxSizeMB: 0.45,
+        maxWidthOrHeight: 1440,
         useWebWorker: true,
         fileType: 'image/jpeg',
-        initialQuality: 0.72,
+        initialQuality: 0.78,
       });
     }
 

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
-import { Pago, Contrato, Cuarto, Perfil } from '../../types/database';
+import { Pago, Contrato, Cuarto, Perfil, MetodoPago } from '../../types/database';
 import {
   formatCurrency,
   formatDate,
@@ -9,6 +9,7 @@ import {
   getPeruCurrentPeriod,
   getPeruTodayISO,
 } from '../../utils/formatters';
+import { compressImage } from '../../utils/compressImage';
 import { getSignedStorageUrl } from '../../utils/storage';
 import { translateError } from '../../utils/errorMessages';
 import { Badge } from '../Badge';
@@ -16,7 +17,7 @@ import { Modal } from '../ui/Modal';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Select } from '../ui/Select';
 import { useToast } from '../ui/Toast';
-import { Check, X, Eye, MessageSquare, Plus, ExternalLink } from 'lucide-react';
+import { Check, X, Eye, MessageSquare, Plus, ExternalLink, Upload, Loader2, Trash2 } from 'lucide-react';
 
 export const PagosAdmin: React.FC = () => {
   const queryClient = useQueryClient();
@@ -38,10 +39,44 @@ export const PagosAdmin: React.FC = () => {
     }
   };
 
-  // Estados para nuevo pago manual en efectivo
+  // Estados para nuevo pago asistido (Yape con voucher o Efectivo)
   const [contratoIdManual, setContratoIdManual] = useState('');
+  const [metodoManual, setMetodoManual] = useState<MetodoPago>('YAPE');
   const [periodoManual, setPeriodoManual] = useState(getPeruCurrentPeriod);
-  const [observacionesManual, setObservacionesManual] = useState('Abono en efectivo presencial');
+  const [fechaPagoManual, setFechaPagoManual] = useState(getPeruTodayISO);
+  const [observacionesManual, setObservacionesManual] = useState('Constancia Yape recibida por WhatsApp y verificada');
+  const [voucherFile, setVoucherFile] = useState<File | null>(null);
+  const [voucherPreview, setVoucherPreview] = useState<string | null>(null);
+  const [voucherSizeKb, setVoucherSizeKb] = useState<number | null>(null);
+  const [isCompressingVoucher, setIsCompressingVoucher] = useState(false);
+
+  const resetManualModal = () => {
+    setShowManualPagoModal(false);
+    setContratoIdManual('');
+    setMetodoManual('YAPE');
+    setPeriodoManual(getPeruCurrentPeriod());
+    setFechaPagoManual(getPeruTodayISO());
+    setObservacionesManual('Constancia Yape recibida por WhatsApp y verificada');
+    setVoucherFile(null);
+    setVoucherPreview(null);
+    setVoucherSizeKb(null);
+  };
+
+  const handleVoucherChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsCompressingVoucher(true);
+    try {
+      const compressed = await compressImage(file);
+      setVoucherFile(compressed);
+      setVoucherSizeKb(Math.round(compressed.size / 1024));
+      setVoucherPreview(URL.createObjectURL(compressed));
+    } catch (err: unknown) {
+      showToast(translateError(err, 'No se pudo optimizar la imagen del voucher.'), 'error');
+    } finally {
+      setIsCompressingVoucher(false);
+    }
+  };
 
   // 1. Cargar Pagos con relaciones
   const { data: pagos = [], isLoading } = useQuery<Pago[]>({
@@ -85,6 +120,7 @@ export const PagosAdmin: React.FC = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['pagos-admin'] });
+      queryClient.invalidateQueries({ queryKey: ['pagos-periodo-dashboard'] });
       queryClient.invalidateQueries({ queryKey: ['resumen-pagos'] });
       queryClient.invalidateQueries({ queryKey: ['count-pagos-pendientes'] });
     },
@@ -114,11 +150,11 @@ export const PagosAdmin: React.FC = () => {
     },
   });
 
-  // Mutacion: Registrar pago manual en efectivo (evita duplicados y reutiliza recibo PENDIENTE)
+  // Mutacion: Registrar pago asistido (Yape con voucher o Efectivo)
   const registrarPagoManualMutation = useMutation({
     mutationFn: async () => {
       const contrato = contratosActivos.find((c) => c.id === contratoIdManual);
-      if (!contrato) throw new Error('Contrato no seleccionado');
+      if (!contrato) throw new Error('Seleccione una habitacion e inquilino.');
 
       const existenteVigente = pagos.find(
         (p) =>
@@ -134,6 +170,21 @@ export const PagosAdmin: React.FC = () => {
         );
       }
 
+      let uploadedPath: string | null = null;
+      if (voucherFile) {
+        const ext = voucherFile.name.split('.').pop() || 'webp';
+        // Guardamos bajo la carpeta del inquilino para que tambien pueda ver su constancia en su portal
+        const filePath = `${contrato.inquilino_id}/${Date.now()}_admin_${metodoManual.toLowerCase()}.${ext}`;
+        const { error: storageError } = await supabase.storage
+          .from('comprobantes-yape')
+          .upload(filePath, voucherFile, {
+            contentType: voucherFile.type || 'image/webp',
+            upsert: false,
+          });
+        if (storageError) throw storageError;
+        uploadedPath = filePath;
+      }
+
       const existentePendiente = pagos.find(
         (p) =>
           p.contrato_id === contrato.id &&
@@ -144,7 +195,9 @@ export const PagosAdmin: React.FC = () => {
       const montoBase = Number(contrato.monto_alquiler);
       const montoCable = contrato.incluye_cable ? Number(contrato.monto_cable) : 0;
       const montoTotal = montoBase + montoCable;
-      const hoyPeru = getPeruTodayISO();
+      const fechaAplicada = /^\d{4}-\d{2}-\d{2}$/.test(fechaPagoManual)
+        ? fechaPagoManual
+        : getPeruTodayISO();
       const ahoraISO = new Date().toISOString();
 
       if (existentePendiente) {
@@ -154,11 +207,12 @@ export const PagosAdmin: React.FC = () => {
             monto_base: montoBase,
             monto_cable: montoCable,
             monto_total: montoTotal,
-            metodo_pago: 'EFECTIVO',
+            metodo_pago: metodoManual,
             estado: 'APROBADO',
-            fecha_pago: hoyPeru,
+            comprobante_url: uploadedPath ?? existentePendiente.comprobante_url,
+            fecha_pago: fechaAplicada,
             fecha_revision: ahoraISO,
-            observaciones: observacionesManual,
+            observaciones: observacionesManual.trim() || null,
           })
           .eq('id', existentePendiente.id);
         if (error) throw error;
@@ -172,20 +226,21 @@ export const PagosAdmin: React.FC = () => {
         monto_base: montoBase,
         monto_cable: montoCable,
         monto_total: montoTotal,
-        metodo_pago: 'EFECTIVO',
+        metodo_pago: metodoManual,
         estado: 'APROBADO',
-        fecha_pago: hoyPeru,
+        comprobante_url: uploadedPath,
+        fecha_pago: fechaAplicada,
         fecha_revision: ahoraISO,
-        observaciones: observacionesManual,
+        observaciones: observacionesManual.trim() || null,
       });
 
       if (error) throw error;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['pagos-admin'] });
+      queryClient.invalidateQueries({ queryKey: ['pagos-periodo-dashboard'] });
       queryClient.invalidateQueries({ queryKey: ['count-pagos-pendientes'] });
-      setShowManualPagoModal(false);
-      setContratoIdManual('');
+      resetManualModal();
     },
   });
 
@@ -242,10 +297,10 @@ export const PagosAdmin: React.FC = () => {
         </div>
         <button
           onClick={() => setShowManualPagoModal(true)}
-          className="inline-flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-900 px-3.5 py-2 rounded-lg text-xs font-medium transition-colors"
+          className="inline-flex items-center justify-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-900 px-3.5 py-2 rounded-xl text-xs font-medium transition-colors self-start sm:self-auto"
         >
           <Plus className="w-3.5 h-3.5 stroke-[1.75]" />
-          Registrar pago en efectivo
+          Registrar pago
         </button>
       </div>
 
@@ -291,7 +346,9 @@ export const PagosAdmin: React.FC = () => {
                       <span>
                         Monto total: <strong className="text-zinc-900 dark:text-zinc-100 tabular-nums">{formatCurrency(pago.monto_total)}</strong>
                         {Number(pago.monto_cable) > 0 && (
-                          <span className="text-zinc-500 dark:text-zinc-400 text-[11px] ml-1">(incluye S/ 15 cable)</span>
+                          <span className="text-zinc-500 dark:text-zinc-400 text-[11px] ml-1 tabular-nums">
+                            (incluye {formatCurrency(pago.monto_cable)} cable)
+                          </span>
                         )}
                       </span>
                     </div>
@@ -399,8 +456,19 @@ export const PagosAdmin: React.FC = () => {
                     {formatCurrency(p.monto_total)}
                   </span>
                 </div>
-                <div className="text-[11px] text-zinc-400 dark:text-zinc-500 tabular-nums">
-                  Fecha: {formatDate(p.fecha_pago || p.updated_at)}
+                <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-400 dark:text-zinc-500 tabular-nums">
+                  <span>Fecha: {formatDate(p.fecha_pago || p.updated_at)}</span>
+                  {p.comprobante_url && (
+                    <button
+                      type="button"
+                      onClick={() => handleVerComprobante(p.id, p.comprobante_url!)}
+                      disabled={loadingComprobanteId === p.id}
+                      className="inline-flex items-center gap-1 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 px-2 py-1 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 font-medium disabled:opacity-50"
+                    >
+                      <Eye className="w-3 h-3 stroke-[1.75]" />
+                      {loadingComprobanteId === p.id ? 'Cargando...' : 'Ver voucher'}
+                    </button>
+                  )}
                 </div>
               </div>
             ))
@@ -419,12 +487,13 @@ export const PagosAdmin: React.FC = () => {
                   <th className="py-2.5 px-3">Monto</th>
                   <th className="py-2.5 px-3">Estado</th>
                   <th className="py-2.5 px-3">Fecha</th>
+                  <th className="py-2.5 px-3 text-right">Voucher</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
                 {pagosHistorial.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-4 text-center text-zinc-400 dark:text-zinc-500">
+                    <td colSpan={7} className="py-4 text-center text-zinc-400 dark:text-zinc-500">
                       Sin registros historicos archivados.
                     </td>
                   </tr>
@@ -446,6 +515,21 @@ export const PagosAdmin: React.FC = () => {
                       </td>
                       <td className="py-2.5 px-3 text-zinc-500 dark:text-zinc-400 tabular-nums">
                         {formatDate(p.fecha_pago || p.updated_at)}
+                      </td>
+                      <td className="py-2.5 px-3 text-right">
+                        {p.comprobante_url ? (
+                          <button
+                            type="button"
+                            onClick={() => handleVerComprobante(p.id, p.comprobante_url!)}
+                            disabled={loadingComprobanteId === p.id}
+                            className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 px-2.5 py-1 rounded-lg transition-colors disabled:opacity-50"
+                          >
+                            <Eye className="w-3.5 h-3.5 stroke-[1.75]" />
+                            {loadingComprobanteId === p.id ? 'Cargando...' : 'Ver voucher'}
+                          </button>
+                        ) : (
+                          <span className="text-[11px] text-zinc-400 dark:text-zinc-600">-</span>
+                        )}
                       </td>
                     </tr>
                   ))
@@ -490,19 +574,19 @@ export const PagosAdmin: React.FC = () => {
         )}
       </Modal>
 
-      {/* Modal Registrar Pago en Efectivo */}
+      {/* Modal Registrar Pago Asistido (Yape con Voucher o Efectivo) */}
       <Modal
         open={showManualPagoModal}
-        onClose={() => setShowManualPagoModal(false)}
-        title="Registrar Pago en Efectivo"
-        subtitle="Ingreso manual directo de mensualidad cobrada en fisico"
-        maxWidthClass="max-w-md"
+        onClose={resetManualModal}
+        title="Registrar Pago de Inquilino"
+        subtitle="Registre un cobro por Yape (WhatsApp) o en efectivo; el voucher quedara visible tambien para el inquilino"
+        maxWidthClass="max-w-lg"
       >
         <div className="p-5 space-y-4">
           <div className="space-y-3 text-xs">
             <div>
               <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                Seleccionar Habitacion / Inquilino Activo
+                Habitacion / Inquilino Activo
               </label>
               <Select
                 value={contratoIdManual}
@@ -517,16 +601,129 @@ export const PagosAdmin: React.FC = () => {
               />
             </div>
 
+            {/* Selector de metodo de pago */}
             <div>
               <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                Periodo de Cobro (YYYY-MM)
+                Metodo de pago
               </label>
-              <input
-                type="month"
-                value={periodoManual}
-                onChange={(e) => setPeriodoManual(e.target.value)}
-                className="w-full border border-zinc-300 dark:border-zinc-700 rounded-lg px-3 py-2 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100"
-              />
+              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700">
+                {(['YAPE', 'EFECTIVO'] as MetodoPago[]).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => {
+                      setMetodoManual(m);
+                      if (
+                        observacionesManual === 'Constancia Yape recibida por WhatsApp y verificada' ||
+                        observacionesManual === 'Abono en efectivo presencial'
+                      ) {
+                        setObservacionesManual(
+                          m === 'YAPE'
+                            ? 'Constancia Yape recibida por WhatsApp y verificada'
+                            : 'Abono en efectivo presencial'
+                        );
+                      }
+                    }}
+                    className={`py-2 rounded-lg text-xs font-medium transition-colors ${
+                      metodoManual === m
+                        ? 'bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-xs'
+                        : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
+                    }`}
+                  >
+                    {m === 'YAPE' ? 'Yape (con voucher)' : 'Efectivo presencial'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="min-w-0">
+                <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                  Periodo de Cobro
+                </label>
+                <input
+                  type="month"
+                  value={periodoManual}
+                  onChange={(e) => setPeriodoManual(e.target.value)}
+                  className="w-full appearance-none border border-zinc-300 dark:border-zinc-700 rounded-xl px-3 py-2 text-base sm:text-xs bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100"
+                />
+              </div>
+
+              <div className="min-w-0">
+                <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                  Fecha real del abono
+                </label>
+                <input
+                  type="date"
+                  value={fechaPagoManual}
+                  onChange={(e) => setFechaPagoManual(e.target.value)}
+                  className="w-full appearance-none border border-zinc-300 dark:border-zinc-700 rounded-xl px-3 py-2 text-base sm:text-xs bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100"
+                />
+              </div>
+            </div>
+
+            {/* Carga de Voucher / Comprobante */}
+            <div className="space-y-2">
+              <label className="block font-medium text-zinc-700 dark:text-zinc-300">
+                Voucher / Captura de pago {metodoManual === 'EFECTIVO' ? '(opcional)' : '(recomendado)'}
+              </label>
+
+              {!voucherPreview ? (
+                <div className="border-2 border-dashed border-zinc-200 dark:border-zinc-700 rounded-xl p-4 text-center hover:bg-zinc-50 dark:hover:bg-zinc-800/40 transition-colors">
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleVoucherChange}
+                    id="admin-file-voucher"
+                    className="hidden"
+                  />
+                  <label htmlFor="admin-file-voucher" className="cursor-pointer flex flex-col items-center gap-1.5">
+                    {isCompressingVoucher ? (
+                      <>
+                        <Loader2 className="w-5 h-5 stroke-[1.75] text-zinc-500 animate-spin" />
+                        <span className="text-xs text-zinc-500 dark:text-zinc-400">Optimizando voucher en alta nitidez...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Upload className="w-5 h-5 stroke-[1.75] text-zinc-500 dark:text-zinc-400" />
+                        <span className="text-xs font-medium text-zinc-900 dark:text-zinc-200">
+                          Adjuntar captura de WhatsApp / Yape
+                        </span>
+                        <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
+                          Compresion nitida en WebP/JPEG (hasta 2048px)
+                        </span>
+                      </>
+                    )}
+                  </label>
+                </div>
+              ) : (
+                <div className="p-3 bg-zinc-50 dark:bg-zinc-950 rounded-xl border border-zinc-200 dark:border-zinc-800 space-y-2.5">
+                  <div className="max-h-52 overflow-auto rounded-lg bg-zinc-100 dark:bg-zinc-900 flex items-center justify-center p-1.5">
+                    <img
+                      src={voucherPreview}
+                      alt="Vista previa del voucher"
+                      className="max-h-48 w-auto object-contain rounded"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="text-zinc-500 dark:text-zinc-400 tabular-nums">
+                      Voucher listo · {voucherSizeKb} KB (alta nitidez)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVoucherFile(null);
+                        setVoucherPreview(null);
+                        setVoucherSizeKb(null);
+                      }}
+                      className="inline-flex items-center gap-1 text-rose-600 dark:text-rose-400 hover:underline font-medium"
+                    >
+                      <Trash2 className="w-3 h-3 stroke-[1.75]" />
+                      Quitar
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div>
@@ -537,7 +734,7 @@ export const PagosAdmin: React.FC = () => {
                 type="text"
                 value={observacionesManual}
                 onChange={(e) => setObservacionesManual(e.target.value)}
-                className="w-full border border-zinc-300 dark:border-zinc-700 rounded-lg px-3 py-2 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100"
+                className="w-full border border-zinc-300 dark:border-zinc-700 rounded-xl px-3 py-2 text-base sm:text-xs bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100"
               />
             </div>
           </div>
@@ -545,7 +742,7 @@ export const PagosAdmin: React.FC = () => {
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-zinc-200 dark:border-zinc-800">
             <button
               type="button"
-              onClick={() => setShowManualPagoModal(false)}
+              onClick={resetManualModal}
               className="px-3 py-2 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
             >
               Cancelar
@@ -553,15 +750,15 @@ export const PagosAdmin: React.FC = () => {
             <button
               type="button"
               onClick={() => registrarPagoManualMutation.mutate(undefined, {
-                onSuccess: () => showToast('Pago en efectivo registrado.', 'success'),
+                onSuccess: () => showToast('Pago registrado y aprobado correctamente.', 'success'),
                 onError: (err: unknown) => {
                   showToast(translateError(err, 'No se pudo registrar el pago.'), 'error');
                 },
               })}
-              disabled={!contratoIdManual || registrarPagoManualMutation.isPending}
+              disabled={!contratoIdManual || isCompressingVoucher || registrarPagoManualMutation.isPending}
               className="bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-900 px-4 py-2 rounded-lg text-xs font-medium transition-colors disabled:opacity-50"
             >
-              {registrarPagoManualMutation.isPending ? 'Guardando...' : 'Confirmar cobro'}
+              {registrarPagoManualMutation.isPending ? 'Guardando...' : 'Registrar y aprobar pago'}
             </button>
           </div>
         </div>

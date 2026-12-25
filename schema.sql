@@ -452,6 +452,127 @@ $$;
 REVOKE ALL ON FUNCTION public.admin_reset_password_temporal(UUID, TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.admin_reset_password_temporal(UUID, TEXT) TO authenticated;
 
+-- Funcion RPC para que el ADMIN cree nuevas cuentas (INQUILINO o ADMIN familiar)
+CREATE OR REPLACE FUNCTION public.admin_crear_usuario(
+    p_email TEXT,
+    p_password TEXT,
+    p_nombre_completo TEXT,
+    p_rol TEXT DEFAULT 'INQUILINO',
+    p_telefono TEXT DEFAULT NULL,
+    p_dni TEXT DEFAULT NULL,
+    p_debe_cambiar_contrasena BOOLEAN DEFAULT TRUE
+)
+RETURNS UUID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+    v_email TEXT := lower(trim(COALESCE(p_email, '')));
+    v_password TEXT := trim(COALESCE(p_password, ''));
+    v_nombre TEXT := trim(COALESCE(p_nombre_completo, ''));
+    v_rol TEXT := upper(trim(COALESCE(p_rol, 'INQUILINO')));
+    v_new_id UUID := gen_random_uuid();
+BEGIN
+    IF NOT public.is_admin() THEN
+        RAISE EXCEPTION 'Operacion denegada: solo el administrador puede crear cuentas.';
+    END IF;
+
+    IF v_email !~* '^[^@\s]+@[^@\s]+\.[^@\s]+$' THEN
+        RAISE EXCEPTION 'Ingrese un correo electronico con formato valido.';
+    END IF;
+
+    IF char_length(v_password) < 6 THEN
+        RAISE EXCEPTION 'La contrasena debe tener al menos 6 caracteres.';
+    END IF;
+
+    IF char_length(v_nombre) < 2 THEN
+        RAISE EXCEPTION 'Ingrese el nombre completo del usuario.';
+    END IF;
+
+    IF v_rol NOT IN ('ADMIN', 'INQUILINO') THEN
+        RAISE EXCEPTION 'Rol no valido. Debe ser ADMIN o INQUILINO.';
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM auth.users WHERE lower(email) = v_email) THEN
+        RAISE EXCEPTION 'Ya existe una cuenta registrada con ese correo electronico.';
+    END IF;
+
+    INSERT INTO auth.users (
+        instance_id,
+        id,
+        aud,
+        role,
+        email,
+        encrypted_password,
+        email_confirmed_at,
+        raw_app_meta_data,
+        raw_user_meta_data,
+        confirmation_token,
+        recovery_token,
+        email_change_token_new,
+        email_change,
+        created_at,
+        updated_at
+    ) VALUES (
+        '00000000-0000-0000-0000-000000000000'::uuid,
+        v_new_id,
+        'authenticated',
+        'authenticated',
+        v_email,
+        extensions.crypt(v_password, extensions.gen_salt('bf')),
+        now(),
+        '{"provider":"email","providers":["email"]}'::jsonb,
+        jsonb_build_object('full_name', v_nombre),
+        '',
+        '',
+        '',
+        '',
+        now(),
+        now()
+    );
+
+    INSERT INTO auth.identities (
+        id,
+        user_id,
+        provider_id,
+        identity_data,
+        provider,
+        last_sign_in_at,
+        created_at,
+        updated_at
+    ) VALUES (
+        gen_random_uuid(),
+        v_new_id,
+        v_new_id::text,
+        jsonb_build_object(
+            'sub', v_new_id::text,
+            'email', v_email,
+            'email_verified', true,
+            'phone_verified', false
+        ),
+        'email',
+        now(),
+        now(),
+        now()
+    );
+
+    UPDATE public.perfiles
+    SET nombre_completo = v_nombre,
+        telefono = NULLIF(trim(COALESCE(p_telefono, '')), ''),
+        dni = NULLIF(trim(COALESCE(p_dni, '')), ''),
+        rol = v_rol,
+        debe_cambiar_contrasena = COALESCE(p_debe_cambiar_contrasena, TRUE),
+        updated_at = now()
+    WHERE id = v_new_id;
+
+    RETURN v_new_id;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.admin_crear_usuario(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, BOOLEAN) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.admin_crear_usuario(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, BOOLEAN) TO authenticated;
+
 -- Politicas para PERFILES
 DROP POLICY IF EXISTS "perfiles_select_propio_o_admin" ON public.perfiles;
 CREATE POLICY "perfiles_select_propio_o_admin"
