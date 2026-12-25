@@ -29,7 +29,7 @@ export const Header: React.FC<HeaderProps> = ({ perfil, theme, onToggleTheme, on
               Control de Alquileres
             </h1>
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 truncate">
-              5 Habitaciones · San Martin de Porres
+              Gestion de Habitaciones · San Martin de Porres
             </p>
           </div>
         </div>
