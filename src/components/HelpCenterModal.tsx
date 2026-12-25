@@ -45,7 +45,7 @@ const GUIDES: GuideItem[] = [
     summary: 'Suba su captura y entienda el proceso de validacion',
     icon: Receipt,
     steps: [
-      'Realice la transferencia por el monto total indicado en su resumen (incluye S/ 15.00 de cable si aplica).',
+      'Realice la transferencia por el monto total indicado en su resumen (incluye S/ 20.00 de cable si aplica).',
       'Tome una captura de pantalla legible donde se vea el monto, la fecha y el codigo de operacion.',
       'Ingrese a la pestana Pagos, verifique el periodo (mes/ano) y seleccione la captura.',
       'La imagen se comprime automaticamente a WebP ligero y el pago pasa a estado En revision hasta que el propietario confirme el abono.',
@@ -71,7 +71,7 @@ const GUIDES: GuideItem[] = [
     steps: [
       'El alquiler se abona por mes adelantado segun el dia de corte asignado en su contrato.',
       'La tarifa base cubre habitacion, agua y energia electrica domestica estandar.',
-      'El servicio de TV por cable es opcional y suma S/ 15.00 fijos mensuales cuando esta activo.',
+      'El servicio de TV por cable es opcional y suma S/ 20.00 fijos mensuales cuando esta activo.',
     ],
   },
   {
@@ -366,7 +366,7 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({
               </h3>
               <p>
                 El arrendamiento opera bajo modalidad de mes adelantado. El servicio de TV por cable es
-                opcional (S/ 15.00 fijos mensuales). El envio de una captura de Yape inicia la
+                opcional (S/ 20.00 fijos mensuales). El envio de una captura de Yape inicia la
                 revision administrativa y no constituye cancelacion hasta la verificacion efectiva del
                 abono.
               </p>

@@ -77,7 +77,7 @@ CREATE TABLE IF NOT EXISTS public.contratos (
     monto_alquiler NUMERIC(10,2) NOT NULL,
     monto_garantia NUMERIC(10,2) NOT NULL DEFAULT 0.00,
     incluye_cable BOOLEAN NOT NULL DEFAULT FALSE,
-    monto_cable NUMERIC(10,2) NOT NULL DEFAULT 15.00,
+    monto_cable NUMERIC(10,2) NOT NULL DEFAULT 20.00,
     mes_adelantado_inicial BOOLEAN NOT NULL DEFAULT TRUE,
     estado TEXT NOT NULL DEFAULT 'ACTIVO' CHECK (estado IN ('ACTIVO', 'FINALIZADO', 'CANCELADO')),
     reglas_aceptadas BOOLEAN NOT NULL DEFAULT FALSE,
@@ -87,6 +87,8 @@ CREATE TABLE IF NOT EXISTS public.contratos (
 );
 
 ALTER TABLE public.contratos ENABLE ROW LEVEL SECURITY;
+
+ALTER TABLE public.contratos ALTER COLUMN monto_cable SET DEFAULT 20.00;
 
 -- Restricciones de integridad en contratos
 ALTER TABLE public.contratos DROP CONSTRAINT IF EXISTS chk_contratos_fechas;
@@ -160,6 +162,23 @@ ALTER TABLE public.health_check ENABLE ROW LEVEL SECURITY;
 INSERT INTO public.health_check (id, status)
 VALUES (1, 'ok')
 ON CONFLICT (id) DO NOTHING;
+
+-- 9. TABLA DE GASTOS DEL INMUEBLE Y AUTOVALUO ANUAL (Solo Administrador)
+CREATE TABLE IF NOT EXISTS public.gastos_inmueble (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    anio INTEGER NOT NULL CHECK (anio BETWEEN 2020 AND 2100),
+    categoria TEXT NOT NULL DEFAULT 'AUTOVALUO' CHECK (categoria IN ('AUTOVALUO', 'SERVICIOS', 'MANTENIMIENTO', 'OTRO')),
+    concepto TEXT NOT NULL,
+    monto NUMERIC(10,2) NOT NULL CHECK (monto >= 0),
+    estado TEXT NOT NULL DEFAULT 'PENDIENTE' CHECK (estado IN ('PENDIENTE', 'PAGADO')),
+    fecha_vencimiento DATE,
+    fecha_pago DATE,
+    notas TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now())
+);
+
+ALTER TABLE public.gastos_inmueble ENABLE ROW LEVEL SECURITY;
 
 -- ============================================================================
 -- DISPARADORES (TRIGGERS)
@@ -572,6 +591,13 @@ CREATE POLICY "health_check_select_public"
     ON public.health_check FOR SELECT
     USING (true);
 
+-- Politicas para GASTOS_INMUEBLE (Acceso exclusivo del Administrador)
+DROP POLICY IF EXISTS "gastos_inmueble_all_admin" ON public.gastos_inmueble;
+CREATE POLICY "gastos_inmueble_all_admin"
+    ON public.gastos_inmueble FOR ALL
+    USING (public.is_admin())
+    WITH CHECK (public.is_admin());
+
 -- ============================================================================
 -- STORAGE: CREACION Y RESTRICCION DE BUCKETS (OWASP)
 -- Limite de 524288 bytes (500KB) y extensiones estrictas de imagen
@@ -675,3 +701,6 @@ CREATE INDEX IF NOT EXISTS idx_incidencias_estado_fecha
 
 CREATE INDEX IF NOT EXISTS idx_incidencias_inquilino_fecha
     ON public.incidencias (inquilino_id, fecha_reporte DESC);
+
+CREATE INDEX IF NOT EXISTS idx_gastos_inmueble_anio_cat
+    ON public.gastos_inmueble (anio DESC, categoria);

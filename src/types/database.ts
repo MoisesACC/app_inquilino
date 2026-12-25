@@ -4,6 +4,8 @@ export type EstadoContrato = 'ACTIVO' | 'FINALIZADO' | 'CANCELADO';
 export type EstadoPago = 'PENDIENTE' | 'EN_REVISION' | 'APROBADO' | 'RECHAZADO';
 export type MetodoPago = 'EFECTIVO' | 'YAPE';
 export type EstadoIncidencia = 'REPORTADO' | 'EN_PROCESO' | 'SOLUCIONADO';
+export type CategoriaGasto = 'AUTOVALUO' | 'SERVICIOS' | 'MANTENIMIENTO' | 'OTRO';
+export type EstadoGasto = 'PENDIENTE' | 'PAGADO';
 
 export interface Perfil {
   id: string;
@@ -89,4 +91,18 @@ export interface HealthCheck {
   id: number;
   status: string;
   checked_at: string;
+}
+
+export interface GastoInmueble {
+  id: string;
+  anio: number;
+  categoria: CategoriaGasto;
+  concepto: string;
+  monto: number;
+  estado: EstadoGasto;
+  fecha_vencimiento: string | null;
+  fecha_pago: string | null;
+  notas: string | null;
+  created_at: string;
+  updated_at: string;
 }

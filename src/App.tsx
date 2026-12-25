@@ -11,6 +11,7 @@ import { LegalTermsModal } from './components/LegalTermsModal';
 import { ResetPasswordModal } from './components/ResetPasswordModal';
 import { OnboardingTour, hasLocalOnboardingDone } from './components/OnboardingTour';
 import { HelpCenterModal } from './components/HelpCenterModal';
+import { PerfilModal } from './components/PerfilModal';
 import { LiquidGlassFilter } from './components/LiquidGlassFilter';
 import { Theme, getInitialTheme, applyTheme } from './utils/theme';
 
@@ -34,6 +35,7 @@ export const App: React.FC = () => {
   const [forceTour, setForceTour] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpQuery, setHelpQuery] = useState('');
+  const [profileOpen, setProfileOpen] = useState(false);
 
   // Inicializar tema visual
   useEffect(() => {
@@ -197,6 +199,13 @@ export const App: React.FC = () => {
           setHelpQuery('');
           setHelpOpen(true);
         }}
+        onOpenProfile={() => setProfileOpen(true)}
+      />
+
+      <PerfilModal
+        open={profileOpen}
+        onClose={() => setProfileOpen(false)}
+        perfil={perfil}
       />
 
       <HelpCenterModal
@@ -345,16 +354,17 @@ export const App: React.FC = () => {
       <main className="flex-1 max-w-5xl w-full mx-auto p-4 sm:p-6">
         {esAdmin ? (
           <>
-            {activeTab === 'cuartos' && <CuartosAdmin />}
+            {activeTab === 'cuartos' && <CuartosAdmin adminPerfil={perfil} />}
             {activeTab === 'pagos' && <PagosAdmin />}
             {activeTab === 'incidencias' && <IncidenciasAdmin />}
-            {activeTab === 'contratos' && <ContratosAdmin />}
+            {activeTab === 'contratos' && <ContratosAdmin adminPerfil={perfil} />}
           </>
         ) : contratoActivo ? (
           <>
             {activeTab === 'resumen' && (
               <ResumenInquilino
                 contrato={contratoActivo}
+                perfilInquilino={perfil}
                 ultimoPago={ultimoPago}
                 onGoToPago={() => setActiveTab('pagos')}
               />

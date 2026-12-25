@@ -181,7 +181,7 @@ export const SubirPagoYape: React.FC<SubirPagoYapeProps> = ({ contrato, userId, 
               {formatCurrency(montoTotal)}
               {contrato.incluye_cable && (
                 <span className="text-[11px] font-normal text-zinc-500 dark:text-zinc-400 ml-1">
-                  (habitacion + S/ 15 cable)
+                  (habitacion + {formatCurrency(montoCable)} cable)
                 </span>
               )}
             </div>

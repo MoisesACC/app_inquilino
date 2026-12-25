@@ -1,5 +1,5 @@
 import React from 'react';
-import { LogOut, Home, Sun, Moon, HelpCircle } from 'lucide-react';
+import { LogOut, Home, Sun, Moon, HelpCircle, User } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { Perfil } from '../types/database';
 import { Badge } from './Badge';
@@ -10,9 +10,16 @@ interface HeaderProps {
   theme: Theme;
   onToggleTheme: () => void;
   onOpenHelp: () => void;
+  onOpenProfile: () => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ perfil, theme, onToggleTheme, onOpenHelp }) => {
+export const Header: React.FC<HeaderProps> = ({
+  perfil,
+  theme,
+  onToggleTheme,
+  onOpenHelp,
+  onOpenProfile,
+}) => {
   const handleSignOut = async () => {
     await supabase.auth.signOut();
   };
@@ -45,6 +52,17 @@ export const Header: React.FC<HeaderProps> = ({ perfil, theme, onToggleTheme, on
           </div>
 
           <div className="h-4 w-px bg-zinc-300/70 dark:bg-zinc-700/70 hidden sm:block" />
+
+          {/* Mi Perfil */}
+          <button
+            type="button"
+            onClick={onOpenProfile}
+            title="Mi Perfil"
+            aria-label="Editar mi perfil"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-900/5 dark:hover:bg-white/10 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 dark:focus-visible:ring-zinc-100"
+          >
+            <User className="w-4 h-4 stroke-[1.75]" />
+          </button>
 
           {/* Centro de Ayuda */}
           <button

@@ -1,17 +1,20 @@
 import React from 'react';
-import { Contrato, Cuarto, Pago } from '../../types/database';
+import { Contrato, Cuarto, Pago, Perfil } from '../../types/database';
 import { formatCurrency, formatDate, getBillingCycleStatus } from '../../utils/formatters';
+import { descargarPdfContratoIndividual } from '../../utils/pdfGenerator';
 import { Badge } from '../Badge';
-import { Calendar, Tv, KeyRound, VolumeX } from 'lucide-react';
+import { Calendar, Tv, KeyRound, VolumeX, FileDown } from 'lucide-react';
 
 interface ResumenInquilinoProps {
   contrato: Contrato & { cuartos?: Cuarto };
+  perfilInquilino?: Perfil;
   ultimoPago?: Pago | null;
   onGoToPago: () => void;
 }
 
 export const ResumenInquilino: React.FC<ResumenInquilinoProps> = ({
   contrato,
+  perfilInquilino,
   ultimoPago,
   onGoToPago,
 }) => {
@@ -27,13 +30,26 @@ export const ResumenInquilino: React.FC<ResumenInquilinoProps> = ({
   return (
     <div className="space-y-5">
       {/* Encabezado */}
-      <div>
-        <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">
-          Resumen de Alquiler · {cuarto?.numero || 'Habitacion'}
-        </h2>
-        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-          Piso {cuarto?.piso} · Contrato vigente desde el {formatDate(contrato.fecha_inicio)}
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">
+            Resumen de Alquiler · {cuarto?.numero || 'Habitacion'}
+          </h2>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+            Piso {cuarto?.piso} · Contrato vigente desde el {formatDate(contrato.fecha_inicio)}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            void descargarPdfContratoIndividual({ ...contrato, perfiles: perfilInquilino });
+          }}
+          className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors self-start sm:self-auto"
+        >
+          <FileDown className="w-3.5 h-3.5 stroke-[1.75]" />
+          Descargar contrato PDF
+        </button>
       </div>
 
       {/* Tarjeta de Estado de Cuenta */}

@@ -8,7 +8,9 @@ import { Badge } from '../Badge';
 import { Modal } from '../ui/Modal';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { useToast } from '../ui/Toast';
-import { FileCheck, FileX, Edit2, KeyRound, Copy, RefreshCw, MessageSquare } from 'lucide-react';
+import { EditarContratoModal } from './EditarContratoModal';
+import { descargarPdfContratoIndividual, descargarPdfReporteGlobal } from '../../utils/pdfGenerator';
+import { FileCheck, FileX, Edit2, KeyRound, Copy, RefreshCw, MessageSquare, FileDown } from 'lucide-react';
 
 function generarClaveTemporal(nombre?: string | null): string {
   const base = (nombre || 'Inquilino')
@@ -21,16 +23,35 @@ function generarClaveTemporal(nombre?: string | null): string {
   return `${base}-${sufijo}`;
 }
 
-export const ContratosAdmin: React.FC = () => {
+interface ContratosAdminProps {
+  adminPerfil?: Perfil;
+}
+
+export const ContratosAdmin: React.FC<ContratosAdminProps> = ({ adminPerfil }) => {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const [editingPerfil, setEditingPerfil] = useState<Perfil | null>(null);
+  const [editingContrato, setEditingContrato] = useState<(Contrato & { perfiles: Perfil; cuartos: Cuarto }) | null>(null);
   const [resetPerfil, setResetPerfil] = useState<Perfil | null>(null);
   const [tempPasswordInput, setTempPasswordInput] = useState('');
   const [savedTempPassword, setSavedTempPassword] = useState<string | null>(null);
   const [contratoPorFinalizar, setContratoPorFinalizar] = useState<{ id: string; cuartoNumero: string } | null>(null);
+  const [nombreInput, setNombreInput] = useState('');
   const [telefonoInput, setTelefonoInput] = useState('');
   const [dniInput, setDniInput] = useState('');
+  const [exportingGlobal, setExportingGlobal] = useState(false);
+
+  const { data: cuartos = [] } = useQuery<Cuarto[]>({
+    queryKey: ['cuartos'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('cuartos')
+        .select('*')
+        .order('id', { ascending: true });
+      if (error) throw error;
+      return data || [];
+    },
+  });
 
   const { data: contratos = [], isLoading } = useQuery<(Contrato & { perfiles: Perfil; cuartos: Cuarto })[]>({
     queryKey: ['contratos-admin-list'],
@@ -64,25 +85,47 @@ export const ContratosAdmin: React.FC = () => {
   const updatePerfilMutation = useMutation({
     mutationFn: async () => {
       if (!editingPerfil) return;
+      const cleanName = nombreInput.trim();
+      if (cleanName.length < 2) {
+        throw new Error('Ingrese el nombre completo del inquilino.');
+      }
       const { error } = await supabase
         .from('perfiles')
         .update({
+          nombre_completo: cleanName,
           telefono: telefonoInput.trim() || null,
           dni: dniInput.trim() || null,
+          updated_at: new Date().toISOString(),
         })
         .eq('id', editingPerfil.id);
       if (error) throw error;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['contratos-admin-list'] });
+      queryClient.invalidateQueries({ queryKey: ['contratos-activos'] });
+      queryClient.invalidateQueries({ queryKey: ['perfiles-inquilinos'] });
       setEditingPerfil(null);
     },
   });
 
   const iniciarEdicionPerfil = (perfil: Perfil) => {
     setEditingPerfil(perfil);
+    setNombreInput(perfil.nombre_completo || '');
     setTelefonoInput(perfil.telefono || '');
     setDniInput(perfil.dni || '');
+  };
+
+  const handleDescargarReporteGlobal = async () => {
+    try {
+      setExportingGlobal(true);
+      const activos = contratos.filter((c) => c.estado === 'ACTIVO');
+      await descargarPdfReporteGlobal(cuartos, activos, adminPerfil);
+      showToast('Reporte global en PDF generado correctamente.', 'success');
+    } catch {
+      showToast('No se pudo generar el reporte PDF.', 'error');
+    } finally {
+      setExportingGlobal(false);
+    }
   };
 
   const resetPasswordMutation = useMutation({
@@ -134,13 +177,25 @@ export const ContratosAdmin: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">
-          Directorio de Contratos e Inquilinos
-        </h2>
-        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-          Auditoria de terminos legales, aceptacion de normas y datos de contacto
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">
+            Directorio de Contratos e Inquilinos
+          </h2>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+            Edicion de tarifas, descarga de contratos PDF, normas y datos de contacto
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleDescargarReporteGlobal}
+          disabled={exportingGlobal}
+          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-900 transition-colors disabled:opacity-50 self-start sm:self-auto"
+        >
+          <FileDown className="w-3.5 h-3.5 stroke-[1.75]" />
+          {exportingGlobal ? 'Generando PDF...' : 'Reporte global PDF'}
+        </button>
       </div>
 
       <div className="space-y-3">
@@ -193,15 +248,15 @@ export const ContratosAdmin: React.FC = () => {
                     <div>
                       <span className="text-zinc-400 dark:text-zinc-500 block text-[11px]">Condiciones economicas</span>
                       <span className="font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
-                        {formatCurrency(c.monto_alquiler)} mensual
+                        {formatCurrency(Number(c.monto_alquiler) + (c.incluye_cable ? Number(c.monto_cable) : 0))} mensual
                       </span>
                       {c.incluye_cable && (
-                        <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block">
-                          + S/ 15.00 TV Cable
+                        <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block tabular-nums">
+                          Habitacion {formatCurrency(c.monto_alquiler)} + {formatCurrency(c.monto_cable)} cable
                         </span>
                       )}
                       {Number(c.monto_garantia) > 0 && (
-                        <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block">
+                        <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block tabular-nums">
                           Garantia: {formatCurrency(c.monto_garantia)}
                         </span>
                       )}
@@ -246,6 +301,26 @@ export const ContratosAdmin: React.FC = () => {
                   </div>
 
                   <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 flex flex-wrap items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void descargarPdfContratoIndividual(c, adminPerfil);
+                      }}
+                      className="inline-flex items-center gap-1.5 text-xs text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 transition-colors font-medium"
+                    >
+                      <FileDown className="w-3.5 h-3.5 stroke-[1.75]" />
+                      Contrato PDF
+                    </button>
+                    {esActivo && (
+                      <button
+                        type="button"
+                        onClick={() => setEditingContrato(c)}
+                        className="inline-flex items-center gap-1.5 text-xs text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 transition-colors font-medium"
+                      >
+                        <Edit2 className="w-3.5 h-3.5 stroke-[1.75]" />
+                        Editar contrato
+                      </button>
+                    )}
                     {inquilino && inquilino.rol === 'INQUILINO' && (
                       <button
                         type="button"
@@ -274,15 +349,28 @@ export const ContratosAdmin: React.FC = () => {
         )}
       </div>
 
-      {/* Modal Editar Contacto Inquilino */}
+      {/* Modal Editar Datos del Inquilino */}
       <Modal
         open={Boolean(editingPerfil)}
         onClose={() => setEditingPerfil(null)}
-        title={`Datos de Contacto · ${editingPerfil?.nombre_completo || editingPerfil?.email || ''}`}
+        title={`Datos del Inquilino · ${editingPerfil?.nombre_completo || editingPerfil?.email || ''}`}
         maxWidthClass="max-w-sm"
       >
         {editingPerfil && (
           <div className="p-4 space-y-3 text-xs">
+            <div>
+              <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                Nombre completo
+              </label>
+              <input
+                type="text"
+                value={nombreInput}
+                onChange={(e) => setNombreInput(e.target.value)}
+                placeholder="Ej. Ery More More"
+                className="w-full border border-zinc-300 dark:border-zinc-700 rounded-lg px-3 py-2 text-base sm:text-xs bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100"
+              />
+            </div>
+
             <div>
               <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                 Numero de Celular (para WhatsApp)
@@ -292,7 +380,7 @@ export const ContratosAdmin: React.FC = () => {
                 value={telefonoInput}
                 onChange={(e) => setTelefonoInput(e.target.value)}
                 placeholder="Ej. 987654321"
-                className="w-full border border-zinc-300 dark:border-zinc-700 rounded-lg px-3 py-2 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100"
+                className="w-full border border-zinc-300 dark:border-zinc-700 rounded-lg px-3 py-2 text-base sm:text-xs bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100"
               />
             </div>
 
@@ -305,7 +393,7 @@ export const ContratosAdmin: React.FC = () => {
                 value={dniInput}
                 onChange={(e) => setDniInput(e.target.value)}
                 placeholder="Ej. 72345678"
-                className="w-full border border-zinc-300 dark:border-zinc-700 rounded-lg px-3 py-2 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100"
+                className="w-full border border-zinc-300 dark:border-zinc-700 rounded-lg px-3 py-2 text-base sm:text-xs bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100"
               />
             </div>
 
@@ -320,8 +408,8 @@ export const ContratosAdmin: React.FC = () => {
               <button
                 type="button"
                 onClick={() => updatePerfilMutation.mutate(undefined, {
-                  onSuccess: () => showToast('Datos de contacto actualizados.', 'success'),
-                  onError: () => showToast('No se pudieron actualizar los datos.', 'error'),
+                  onSuccess: () => showToast('Datos del inquilino actualizados.', 'success'),
+                  onError: (err: unknown) => showToast(translateError(err, 'No se pudieron actualizar los datos.'), 'error'),
                 })}
                 disabled={updatePerfilMutation.isPending}
                 className="bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-900 px-3 py-1.5 rounded-lg font-medium disabled:opacity-50"
@@ -332,6 +420,12 @@ export const ContratosAdmin: React.FC = () => {
           </div>
         )}
       </Modal>
+
+      <EditarContratoModal
+        open={Boolean(editingContrato)}
+        onClose={() => setEditingContrato(null)}
+        contrato={editingContrato}
+      />
 
       <Modal
         open={Boolean(resetPerfil)}

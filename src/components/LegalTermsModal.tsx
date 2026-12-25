@@ -52,7 +52,7 @@ export const LegalTermsModal: React.FC<LegalTermsModalProps> = ({ contratoId, on
               El alquiler de la habitacion se pacta bajo modalidad de mes adelantado. La tarifa mensual
               cubre el derecho de uso habitacional, suministro de agua potable y energia electrica para
               artefactos de consumo domestico estandar. El servicio de television por cable es opcional
-              y genera un costo complementario fijo de S/ 15.00 mensuales incorporado al recibo del periodo.
+              y genera un costo complementario fijo de S/ 20.00 mensuales incorporado al recibo del periodo.
             </p>
           </div>
 
