@@ -247,8 +247,8 @@ export const App: React.FC = () => {
       )}
 
       {/* Navegacion en pantallas medianas y grandes */}
-      <div className="hidden md:block glass-bar border-b px-4 transition-colors">
-        <div className="max-w-5xl mx-auto flex items-center gap-1.5 py-2">
+      <div className="hidden md:block px-3 sm:px-4 pt-0.5">
+        <div className="max-w-5xl mx-auto glass-header rounded-2xl flex items-center gap-1.5 px-3 py-2 transition-colors">
           {esAdmin ? (
             <>
               <button

@@ -18,17 +18,17 @@ export const Header: React.FC<HeaderProps> = ({ perfil, theme, onToggleTheme, on
   };
 
   return (
-    <header className="sticky top-0 z-30 glass-bar border-b px-4 pb-3 safe-area-top transition-colors">
-      <div className="max-w-5xl mx-auto flex items-center justify-between gap-2">
+    <header className="sticky top-0 z-30 safe-area-header px-3 sm:px-4 pb-2 pointer-events-none">
+      <div className="pointer-events-auto max-w-5xl mx-auto glass-header rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 transition-colors">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-8 h-8 shrink-0 rounded-xl bg-zinc-900 dark:bg-zinc-100 flex items-center justify-center text-white dark:text-zinc-900 shadow-xs">
             <Home className="w-4 h-4 stroke-[1.75]" />
           </div>
           <div className="min-w-0">
-            <h1 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight leading-none truncate">
+            <h1 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight leading-tight truncate">
               Control de Alquileres
             </h1>
-            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 truncate">
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 leading-tight truncate">
               Gestion de Habitaciones · San Martin de Porres
             </p>
           </div>

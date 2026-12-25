@@ -8,7 +8,7 @@
     min-height: 100dvh;
     background-color: #f4f4f5;
     color-scheme: light;
-    scroll-padding-top: 80px;
+    scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 88px);
     scroll-padding-bottom: 104px;
     -webkit-text-size-adjust: 100%;
   }
@@ -86,6 +86,29 @@
     inset 1px 1px 0 rgba(255, 255, 255, 0.2),
     inset 0 0 14px rgba(255, 255, 255, 0.05),
     0 12px 32px -10px rgba(0, 0, 0, 0.65);
+}
+
+/* Cabecera flotante redondeada con borde difuminado (Liquid Glass sobrio) */
+.glass-header {
+  background-color: rgba(255, 255, 255, 0.7);
+  -webkit-backdrop-filter: blur(20px) saturate(1.7);
+  backdrop-filter: blur(20px) saturate(1.7);
+  border: 1px solid rgba(24, 24, 27, 0.06);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.65),
+    0 0 0 1px rgba(255, 255, 255, 0.35),
+    0 8px 24px -10px rgba(0, 0, 0, 0.08);
+}
+
+.dark .glass-header {
+  background-color: rgba(24, 24, 27, 0.68);
+  -webkit-backdrop-filter: blur(20px) saturate(1.7);
+  backdrop-filter: blur(20px) saturate(1.7);
+  border: 1px solid rgba(255, 255, 255, 0.055);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.06),
+    0 0 18px -6px rgba(255, 255, 255, 0.03),
+    0 10px 28px -10px rgba(0, 0, 0, 0.55);
 }
 
 /* Lente / pildora Liquid Glass arrastrable del dock movil */
@@ -177,9 +200,19 @@
     0 24px 48px -12px rgba(0, 0, 0, 0.7);
 }
 
-/* Soporte para area segura en dispositivos moviles (iPhone Home Indicator) */
+/* Soporte para area segura en dispositivos moviles (iPhone Dynamic Island y Home Indicator) */
 .safe-area-top {
-  padding-top: max(0.75rem, env(safe-area-inset-top, 0px));
+  padding-top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
+}
+
+.safe-area-header {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 0.625rem);
+}
+
+@media (display-mode: standalone) {
+  .safe-area-header {
+    padding-top: calc(env(safe-area-inset-top, 0px) + 1rem);
+  }
 }
 
 .safe-area-bottom {
