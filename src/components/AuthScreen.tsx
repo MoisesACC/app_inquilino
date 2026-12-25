@@ -192,9 +192,14 @@ export const AuthScreen: React.FC = () => {
               </div>
 
               {mode === 'forgot_password' && (
-                <p className="text-zinc-500 dark:text-zinc-400">
-                  Ingrese su correo registrado para recibir un enlace de restablecimiento de contrasena.
-                </p>
+                <div className="space-y-1.5 text-zinc-500 dark:text-zinc-400">
+                  <p>
+                    Ingrese su correo registrado para recibir un enlace de restablecimiento de contrasena.
+                  </p>
+                  <p className="text-[11px] bg-zinc-100 dark:bg-zinc-800/80 p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300">
+                    Si su cuenta usa un correo interno del predio (ej. @inquilinos.pe), solicite una clave temporal directamente al propietario.
+                  </p>
+                </div>
               )}
 
               {mode !== 'forgot_password' && (

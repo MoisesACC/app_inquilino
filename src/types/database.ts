@@ -14,6 +14,7 @@ export interface Perfil {
   rol: RolUsuario;
   onboarding_completado?: boolean;
   onboarding_completado_at?: string | null;
+  debe_cambiar_contrasena?: boolean;
   created_at: string;
   updated_at: string;
 }

@@ -67,6 +67,14 @@ async function run() {
       process.exit(1);
     }
 
+    await client.query(
+      `UPDATE public.perfiles
+       SET debe_cambiar_contrasena = TRUE,
+           updated_at = now()
+       WHERE id = $1 AND rol = 'INQUILINO';`,
+      [res.rows[0].id]
+    );
+
     console.log('CONTRASENA_ACTUALIZADA_EXITOSAMENTE:', res.rows[0]);
   } catch (err) {
     console.error('Error al restablecer contrasena:', err.message);

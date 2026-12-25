@@ -7,12 +7,26 @@ import { Badge } from '../Badge';
 import { Modal } from '../ui/Modal';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { useToast } from '../ui/Toast';
-import { FileCheck, FileX, Edit2 } from 'lucide-react';
+import { FileCheck, FileX, Edit2, KeyRound, Copy, RefreshCw, MessageSquare } from 'lucide-react';
+
+function generarClaveTemporal(nombre?: string | null): string {
+  const base = (nombre || 'Inquilino')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .split(/\s+/)[0]
+    .replace(/[^a-zA-Z]/g, '')
+    .slice(0, 8) || 'Acceso';
+  const sufijo = Math.random().toString(16).slice(2, 8).toUpperCase();
+  return `${base}-${sufijo}`;
+}
 
 export const ContratosAdmin: React.FC = () => {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const [editingPerfil, setEditingPerfil] = useState<Perfil | null>(null);
+  const [resetPerfil, setResetPerfil] = useState<Perfil | null>(null);
+  const [tempPasswordInput, setTempPasswordInput] = useState('');
+  const [savedTempPassword, setSavedTempPassword] = useState<string | null>(null);
   const [contratoPorFinalizar, setContratoPorFinalizar] = useState<{ id: string; cuartoNumero: string } | null>(null);
   const [telefonoInput, setTelefonoInput] = useState('');
   const [dniInput, setDniInput] = useState('');
@@ -68,6 +82,49 @@ export const ContratosAdmin: React.FC = () => {
     setEditingPerfil(perfil);
     setTelefonoInput(perfil.telefono || '');
     setDniInput(perfil.dni || '');
+  };
+
+  const resetPasswordMutation = useMutation({
+    mutationFn: async () => {
+      if (!resetPerfil) return;
+      const cleanPass = tempPasswordInput.trim();
+      if (cleanPass.length < 6) {
+        throw new Error('La contrasena temporal debe tener al menos 6 caracteres.');
+      }
+      const { error } = await supabase.rpc('admin_reset_password_temporal', {
+        p_usuario_id: resetPerfil.id,
+        p_password_temporal: cleanPass,
+      });
+      if (error) throw error;
+      return cleanPass;
+    },
+    onSuccess: (cleanPass) => {
+      if (cleanPass) {
+        setSavedTempPassword(cleanPass);
+      }
+      queryClient.invalidateQueries({ queryKey: ['contratos-admin-list'] });
+      showToast('Contrasena temporal asignada. El inquilino debera cambiarla al ingresar.', 'success');
+    },
+    onError: (err: unknown) => {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : (err as { message?: string })?.message || 'No se pudo asignar la clave temporal.';
+      showToast(msg, 'error');
+    },
+  });
+
+  const abrirModalClaveTemporal = (perfil: Perfil) => {
+    setResetPerfil(perfil);
+    setTempPasswordInput(generarClaveTemporal(perfil.nombre_completo));
+    setSavedTempPassword(null);
+  };
+
+  const buildWhatsAppTempPassUrl = (perfil: Perfil, clave: string) => {
+    const cleanPhone = (perfil.telefono || '').replace(/\D/g, '');
+    const phone = cleanPhone.startsWith('51') ? cleanPhone : `51${cleanPhone}`;
+    const msg = `Estimado(a) ${perfil.nombre_completo || 'inquilino'}, la administracion ha generado su clave temporal de acceso al portal de alquileres. Correo: ${perfil.email} | Clave temporal: ${clave}. Al iniciar sesion, el sistema le solicitara crear su nueva contrasena personal.`;
+    return `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
   };
 
   if (isLoading) {
@@ -183,21 +240,36 @@ export const ContratosAdmin: React.FC = () => {
                       <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block">
                         Tel: {inquilino?.telefono || 'No registrado'} · DNI: {inquilino?.dni || 'No reg.'}
                       </span>
+                      {inquilino?.debe_cambiar_contrasena && (
+                        <Badge variant="amber" className="mt-1">
+                          Cambio de clave pendiente
+                        </Badge>
+                      )}
                     </div>
                   </div>
 
-                  {esActivo && (
-                    <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 flex justify-end">
+                  <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 flex flex-wrap items-center justify-end gap-2">
+                    {inquilino && inquilino.rol === 'INQUILINO' && (
+                      <button
+                        type="button"
+                        onClick={() => abrirModalClaveTemporal(inquilino)}
+                        className="inline-flex items-center gap-1.5 text-xs text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 transition-colors font-medium"
+                      >
+                        <KeyRound className="w-3.5 h-3.5 stroke-[1.75]" />
+                        Clave temporal
+                      </button>
+                    )}
+                    {esActivo && (
                       <button
                         type="button"
                         onClick={() => setContratoPorFinalizar({ id: c.id, cuartoNumero: cuarto?.numero || 'Habitacion' })}
                         disabled={finalizarContratoMutation.isPending}
-                        className="text-xs text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 px-2.5 py-1 rounded border border-rose-200 dark:border-rose-900 transition-colors font-medium disabled:opacity-50"
+                        className="text-xs text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 px-2.5 py-1.5 rounded-lg border border-rose-200 dark:border-rose-900 transition-colors font-medium disabled:opacity-50"
                       >
                         Finalizar contrato
                       </button>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
               );
             })}
@@ -260,6 +332,118 @@ export const ContratosAdmin: React.FC = () => {
                 Guardar cambios
               </button>
             </div>
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        open={Boolean(resetPerfil)}
+        onClose={() => {
+          setResetPerfil(null);
+          setSavedTempPassword(null);
+        }}
+        title={`Clave temporal · ${resetPerfil?.nombre_completo || resetPerfil?.email || ''}`}
+        subtitle="El inquilino debera definir su propia contrasena personal al iniciar sesion"
+        maxWidthClass="max-w-sm"
+      >
+        {resetPerfil && (
+          <div className="p-4 space-y-3.5 text-xs">
+            <div className="p-2.5 rounded-lg bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
+              <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block">Correo de acceso</span>
+              <span className="font-medium text-zinc-900 dark:text-zinc-100 break-all">{resetPerfil.email}</span>
+            </div>
+
+            {savedTempPassword ? (
+              <div className="space-y-3">
+                <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 space-y-1">
+                  <span className="text-[11px] text-emerald-700 dark:text-emerald-300 font-medium block">
+                    Clave temporal activa
+                  </span>
+                  <div className="flex items-center justify-between gap-2">
+                    <code className="text-sm font-semibold text-emerald-900 dark:text-emerald-100 tracking-wide">
+                      {savedTempPassword}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(savedTempPassword);
+                        showToast('Clave copiada al portapapeles.', 'info');
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 font-medium"
+                    >
+                      <Copy className="w-3.5 h-3.5 stroke-[1.75]" />
+                      Copiar
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row justify-end gap-2 pt-2 border-t border-zinc-200 dark:border-zinc-800">
+                  {resetPerfil.telefono && (
+                    <a
+                      href={buildWhatsAppTempPassUrl(resetPerfil, savedTempPassword)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 font-medium"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5 stroke-[1.75]" />
+                      Enviar por WhatsApp
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetPerfil(null);
+                      setSavedTempPassword(null);
+                    }}
+                    className="bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-900 px-3.5 py-2 rounded-lg font-medium"
+                  >
+                    Cerrar
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block font-medium text-zinc-700 dark:text-zinc-300">
+                      Contrasena temporal (min. 6 caracteres)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setTempPasswordInput(generarClaveTemporal(resetPerfil.nombre_completo))}
+                      className="inline-flex items-center gap-1 text-[11px] text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
+                    >
+                      <RefreshCw className="w-3 h-3 stroke-[1.75]" />
+                      Generar otra
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={tempPasswordInput}
+                    onChange={(e) => setTempPasswordInput(e.target.value)}
+                    className="w-full border border-zinc-300 dark:border-zinc-700 rounded-xl px-3 py-2 text-base sm:text-xs bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 font-mono focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2 pt-2 border-t border-zinc-200 dark:border-zinc-800">
+                  <button
+                    type="button"
+                    onClick={() => setResetPerfil(null)}
+                    className="px-3 py-2 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg font-medium"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => resetPasswordMutation.mutate()}
+                    disabled={tempPasswordInput.trim().length < 6 || resetPasswordMutation.isPending}
+                    className="bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-900 px-3.5 py-2 rounded-lg font-medium disabled:opacity-50"
+                  >
+                    {resetPasswordMutation.isPending ? 'Asignando...' : 'Asignar clave temporal'}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         )}
       </Modal>

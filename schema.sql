@@ -17,12 +17,14 @@ CREATE TABLE IF NOT EXISTS public.perfiles (
     rol TEXT NOT NULL DEFAULT 'INQUILINO' CHECK (rol IN ('ADMIN', 'INQUILINO')),
     onboarding_completado BOOLEAN NOT NULL DEFAULT FALSE,
     onboarding_completado_at TIMESTAMPTZ,
+    debe_cambiar_contrasena BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now())
 );
 
 ALTER TABLE public.perfiles ADD COLUMN IF NOT EXISTS onboarding_completado BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE public.perfiles ADD COLUMN IF NOT EXISTS onboarding_completado_at TIMESTAMPTZ;
+ALTER TABLE public.perfiles ADD COLUMN IF NOT EXISTS debe_cambiar_contrasena BOOLEAN NOT NULL DEFAULT FALSE;
 
 ALTER TABLE public.perfiles ENABLE ROW LEVEL SECURITY;
 
@@ -380,6 +382,56 @@ $$;
 
 REVOKE ALL ON FUNCTION public.aceptar_reglas_contrato(UUID) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.aceptar_reglas_contrato(UUID) TO authenticated;
+
+-- Funcion RPC para que el ADMIN asigne una contrasena temporal a un inquilino
+CREATE OR REPLACE FUNCTION public.admin_reset_password_temporal(
+    p_usuario_id UUID,
+    p_password_temporal TEXT
+)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+    v_clean_password TEXT := trim(COALESCE(p_password_temporal, ''));
+BEGIN
+    IF NOT public.is_admin() THEN
+        RAISE EXCEPTION 'Operacion denegada: solo el administrador puede asignar claves temporales.';
+    END IF;
+
+    IF char_length(v_clean_password) < 6 THEN
+        RAISE EXCEPTION 'La contrasena temporal debe tener al menos 6 caracteres.';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1
+        FROM public.perfiles
+        WHERE id = p_usuario_id
+          AND rol = 'INQUILINO'
+    ) THEN
+        RAISE EXCEPTION 'Solo se puede asignar clave temporal a cuentas con rol INQUILINO.';
+    END IF;
+
+    UPDATE auth.users
+    SET encrypted_password = extensions.crypt(v_clean_password, extensions.gen_salt('bf')),
+        email_confirmed_at = COALESCE(email_confirmed_at, now()),
+        updated_at = now()
+    WHERE id = p_usuario_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'No se encontro la cuenta de autenticacion del inquilino.';
+    END IF;
+
+    UPDATE public.perfiles
+    SET debe_cambiar_contrasena = TRUE,
+        updated_at = now()
+    WHERE id = p_usuario_id;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.admin_reset_password_temporal(UUID, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.admin_reset_password_temporal(UUID, TEXT) TO authenticated;
 
 -- Politicas para PERFILES
 DROP POLICY IF EXISTS "perfiles_select_propio_o_admin" ON public.perfiles;

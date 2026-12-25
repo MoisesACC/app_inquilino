@@ -211,9 +211,13 @@ export const App: React.FC = () => {
         }}
       />
 
-      {/* Modal para establecer nueva contrasena tras recuperacion por correo */}
-      {isPasswordRecovery && (
-        <ResetPasswordModal onComplete={() => setIsPasswordRecovery(false)} />
+      {/* Modal obligatorio para cambiar contrasena temporal o completar recuperacion */}
+      {(isPasswordRecovery || Boolean(perfil.debe_cambiar_contrasena)) && (
+        <ResetPasswordModal
+          userId={session.user.id}
+          reason={perfil.debe_cambiar_contrasena ? 'temporary' : 'recovery'}
+          onComplete={() => setIsPasswordRecovery(false)}
+        />
       )}
 
       {/* Modal Obligatorio de Aceptacion de Reglas para Inquilinos */}
@@ -225,7 +229,11 @@ export const App: React.FC = () => {
       )}
 
       {/* Onboarding guiado en el primer ingreso del inquilino */}
-      {!esAdmin && contratoActivo && contratoActivo.reglas_aceptadas && (
+      {!esAdmin &&
+        !perfil.debe_cambiar_contrasena &&
+        !isPasswordRecovery &&
+        contratoActivo &&
+        contratoActivo.reglas_aceptadas && (
         <OnboardingTour
           userId={session.user.id}
           shouldRun={
