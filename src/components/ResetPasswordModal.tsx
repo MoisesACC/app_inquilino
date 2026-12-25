@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Loader2, Check } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { translateError } from '../utils/errorMessages';
 import { Modal } from './ui/Modal';
 import { useToast } from './ui/Toast';
 
@@ -56,11 +57,7 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({
       showToast('Contrasena actualizada correctamente.', 'success');
       onComplete();
     } catch (err: unknown) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : (err as { message?: string })?.message || 'No se pudo actualizar la contrasena.';
-      setErrorMsg(msg);
+      setErrorMsg(translateError(err, 'No se pudo actualizar la contrasena.'));
     } finally {
       setLoading(false);
     }

@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabase';
 import { Contrato, Cuarto, Incidencia } from '../../types/database';
 import { compressImage } from '../../utils/compressImage';
 import { getSignedStorageUrl } from '../../utils/storage';
+import { translateError } from '../../utils/errorMessages';
 import { formatDate } from '../../utils/formatters';
 import { Badge } from '../Badge';
 import { Modal } from '../ui/Modal';
@@ -67,8 +68,8 @@ export const ReportarIncidencia: React.FC<ReportarIncidenciaProps> = ({ contrato
       setSelectedFile(compressed);
       setCompressedSizeKb(Math.round(compressed.size / 1024));
       setPreviewUrl(URL.createObjectURL(compressed));
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Error al procesar la imagen');
+    } catch (err: unknown) {
+      setErrorMsg(translateError(err, 'Error al procesar la imagen.'));
     } finally {
       setIsCompressing(false);
     }
@@ -117,8 +118,10 @@ export const ReportarIncidencia: React.FC<ReportarIncidenciaProps> = ({ contrato
       setSuccessMsg('Incidencia registrada. El propietario revisara el caso.');
       setTimeout(() => setSuccessMsg(null), 5000);
     },
-    onError: (err: any) => {
-      setErrorMsg(err.message || 'Error al enviar el reporte');
+    onError: (err: unknown) => {
+      const msg = translateError(err, 'Error al enviar el reporte.');
+      setErrorMsg(msg);
+      showToast(msg, 'error');
     },
   });
 

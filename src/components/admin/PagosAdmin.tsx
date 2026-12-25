@@ -10,6 +10,7 @@ import {
   getPeruTodayISO,
 } from '../../utils/formatters';
 import { getSignedStorageUrl } from '../../utils/storage';
+import { translateError } from '../../utils/errorMessages';
 import { Badge } from '../Badge';
 import { Modal } from '../ui/Modal';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
@@ -554,11 +555,7 @@ export const PagosAdmin: React.FC = () => {
               onClick={() => registrarPagoManualMutation.mutate(undefined, {
                 onSuccess: () => showToast('Pago en efectivo registrado.', 'success'),
                 onError: (err: unknown) => {
-                  const msg =
-                    err instanceof Error
-                      ? err.message
-                      : (err as { message?: string })?.message || 'No se pudo registrar el pago.';
-                  showToast(msg, 'error');
+                  showToast(translateError(err, 'No se pudo registrar el pago.'), 'error');
                 },
               })}
               disabled={!contratoIdManual || registrarPagoManualMutation.isPending}

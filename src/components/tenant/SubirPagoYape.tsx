@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabase';
 import { Contrato, Cuarto, Pago } from '../../types/database';
 import { compressImage } from '../../utils/compressImage';
 import { getSignedStorageUrl } from '../../utils/storage';
+import { translateError } from '../../utils/errorMessages';
 import { formatCurrency, formatDate, getPeruCurrentPeriod } from '../../utils/formatters';
 import { Badge } from '../Badge';
 import { Modal } from '../ui/Modal';
@@ -69,8 +70,8 @@ export const SubirPagoYape: React.FC<SubirPagoYapeProps> = ({ contrato, userId, 
       setSelectedFile(compressed);
       setCompressedSizeKb(Math.round(compressed.size / 1024));
       setPreviewUrl(URL.createObjectURL(compressed));
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Error al procesar la imagen');
+    } catch (err: unknown) {
+      setErrorMsg(translateError(err, 'Error al procesar la imagen.'));
     } finally {
       setIsCompressing(false);
     }
@@ -130,7 +131,7 @@ export const SubirPagoYape: React.FC<SubirPagoYapeProps> = ({ contrato, userId, 
       showToast('Constancia enviada. Quedo en revision por la administracion.', 'success');
     },
     onError: (err: unknown) => {
-      const msg = err instanceof Error ? err.message : 'Error al registrar el pago';
+      const msg = translateError(err, 'Error al registrar el pago.');
       setErrorMsg(msg);
       showToast(msg, 'error');
     },

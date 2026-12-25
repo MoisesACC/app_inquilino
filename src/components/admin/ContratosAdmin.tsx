@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { Contrato, Cuarto, Perfil } from '../../types/database';
 import { formatCurrency, formatDate } from '../../utils/formatters';
+import { translateError } from '../../utils/errorMessages';
 import { Badge } from '../Badge';
 import { Modal } from '../ui/Modal';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
@@ -106,11 +107,7 @@ export const ContratosAdmin: React.FC = () => {
       showToast('Contrasena temporal asignada. El inquilino debera cambiarla al ingresar.', 'success');
     },
     onError: (err: unknown) => {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : (err as { message?: string })?.message || 'No se pudo asignar la clave temporal.';
-      showToast(msg, 'error');
+      showToast(translateError(err, 'No se pudo asignar la clave temporal.'), 'error');
     },
   });
 

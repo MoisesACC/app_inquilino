@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Home, ShieldCheck, Mail, Lock, UserPlus, ArrowRight, Loader2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { translateError } from '../utils/errorMessages';
 
 export const AuthScreen: React.FC = () => {
   const [loading, setLoading] = useState(false);
@@ -22,8 +23,8 @@ export const AuthScreen: React.FC = () => {
         },
       });
       if (error) throw error;
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Error al conectar con Google. Verifique la configuracion en Supabase.');
+    } catch (err: unknown) {
+      setErrorMsg(translateError(err, 'No se pudo conectar con Google.'));
       setLoading(false);
     }
   };
@@ -62,8 +63,8 @@ export const AuthScreen: React.FC = () => {
         });
         if (error) throw error;
       }
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Error en la autenticacion');
+    } catch (err: unknown) {
+      setErrorMsg(translateError(err, 'Error en la autenticacion.'));
     } finally {
       setLoading(false);
     }
@@ -81,7 +82,7 @@ export const AuthScreen: React.FC = () => {
             Control de Alquiler de Habitaciones
           </h1>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-xs mx-auto">
-            Plataforma administrativa y de autogestion para arrendamiento de 5 habitaciones.
+            Plataforma administrativa y de autogestion para arrendamiento de habitaciones.
           </p>
         </div>
 

@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { Cuarto, Contrato, Perfil } from '../../types/database';
 import { formatCurrency, formatDate, getPeruTodayISO } from '../../utils/formatters';
+import { translateError } from '../../utils/errorMessages';
 import { Badge } from '../Badge';
 import { Modal } from '../ui/Modal';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
@@ -464,11 +465,7 @@ export const CuartosAdmin: React.FC = () => {
                 onClick={() => createContratoMutation.mutate(undefined, {
                   onSuccess: () => showToast('Contrato activado y primer recibo generado.', 'success'),
                   onError: (err: unknown) => {
-                    const msg =
-                      err instanceof Error
-                        ? err.message
-                        : (err as { message?: string })?.message || 'No se pudo crear el contrato.';
-                    showToast(msg, 'error');
+                    showToast(translateError(err, 'No se pudo crear el contrato.'), 'error');
                   },
                 })}
                 disabled={!inquilinoId || createContratoMutation.isPending}
