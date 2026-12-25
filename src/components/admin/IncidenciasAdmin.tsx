@@ -53,6 +53,7 @@ export const IncidenciasAdmin: React.FC = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['incidencias-admin'] });
+      queryClient.invalidateQueries({ queryKey: ['count-incidencias-pendientes'] });
     },
   });
 

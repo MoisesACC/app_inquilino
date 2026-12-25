@@ -86,6 +86,20 @@ CREATE TABLE IF NOT EXISTS public.contratos (
 
 ALTER TABLE public.contratos ENABLE ROW LEVEL SECURITY;
 
+-- Restricciones de integridad en contratos
+ALTER TABLE public.contratos DROP CONSTRAINT IF EXISTS chk_contratos_fechas;
+ALTER TABLE public.contratos ADD CONSTRAINT chk_contratos_fechas
+    CHECK (fecha_fin IS NULL OR fecha_fin >= fecha_inicio);
+
+ALTER TABLE public.contratos DROP CONSTRAINT IF EXISTS chk_contratos_montos;
+ALTER TABLE public.contratos ADD CONSTRAINT chk_contratos_montos
+    CHECK (monto_alquiler > 0 AND monto_garantia >= 0 AND monto_cable >= 0);
+
+-- Impide mas de un contrato ACTIVO simultaneo en la misma habitacion
+CREATE UNIQUE INDEX IF NOT EXISTS uq_contratos_cuarto_activo
+    ON public.contratos (cuarto_id)
+    WHERE estado = 'ACTIVO';
+
 -- 6. TABLA DE PAGOS (Mensualidades, Yape y Efectivo)
 CREATE TABLE IF NOT EXISTS public.pagos (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -106,6 +120,15 @@ CREATE TABLE IF NOT EXISTS public.pagos (
 );
 
 ALTER TABLE public.pagos ENABLE ROW LEVEL SECURITY;
+
+-- Restricciones de integridad en pagos
+ALTER TABLE public.pagos DROP CONSTRAINT IF EXISTS chk_pagos_periodo_formato;
+ALTER TABLE public.pagos ADD CONSTRAINT chk_pagos_periodo_formato
+    CHECK (periodo ~ '^\d{4}-(0[1-9]|1[0-2])$');
+
+ALTER TABLE public.pagos DROP CONSTRAINT IF EXISTS chk_pagos_montos;
+ALTER TABLE public.pagos ADD CONSTRAINT chk_pagos_montos
+    CHECK (monto_base >= 0 AND monto_cable >= 0 AND monto_total = monto_base + monto_cable);
 
 -- 7. TABLA DE INCIDENCIAS (Averias y mantenimiento)
 CREATE TABLE IF NOT EXISTS public.incidencias (
@@ -188,6 +211,123 @@ DROP TRIGGER IF EXISTS tr_actualizar_estado_cuarto ON public.contratos;
 CREATE TRIGGER tr_actualizar_estado_cuarto
     AFTER INSERT OR UPDATE ON public.contratos
     FOR EACH ROW EXECUTE FUNCTION public.actualizar_estado_cuarto();
+
+-- Validacion de cruce de fechas entre contratos de una misma habitacion
+CREATE OR REPLACE FUNCTION public.validar_cruce_fechas_contrato()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    IF NEW.estado IN ('ACTIVO', 'FINALIZADO') THEN
+        IF EXISTS (
+            SELECT 1
+            FROM public.contratos c
+            WHERE c.cuarto_id = NEW.cuarto_id
+              AND c.id <> COALESCE(NEW.id, '00000000-0000-0000-0000-000000000000'::uuid)
+              AND c.estado IN ('ACTIVO', 'FINALIZADO')
+              AND daterange(c.fecha_inicio, COALESCE(c.fecha_fin, 'infinity'::date), '[]')
+                  && daterange(NEW.fecha_inicio, COALESCE(NEW.fecha_fin, 'infinity'::date), '[]')
+        ) THEN
+            RAISE EXCEPTION 'Cruce de fechas: la habitacion ya tiene un contrato registrado en ese rango de fechas.';
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS tr_validar_cruce_fechas_contrato ON public.contratos;
+CREATE TRIGGER tr_validar_cruce_fechas_contrato
+    BEFORE INSERT OR UPDATE ON public.contratos
+    FOR EACH ROW EXECUTE FUNCTION public.validar_cruce_fechas_contrato();
+
+-- Validacion server-side de montos, propiedad de comprobante y no duplicidad en pagos
+CREATE OR REPLACE FUNCTION public.validar_integridad_pago()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_contrato RECORD;
+BEGIN
+    IF TG_OP = 'INSERT'
+       AND (SELECT auth.uid()) IS NOT NULL
+       AND NOT public.is_admin() THEN
+        SELECT c.monto_alquiler, c.incluye_cable, c.monto_cable
+        INTO v_contrato
+        FROM public.contratos c
+        WHERE c.id = NEW.contrato_id
+          AND c.inquilino_id = (SELECT auth.uid())
+          AND c.estado = 'ACTIVO';
+
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'No se encontro un contrato activo asociado al usuario para registrar el pago.';
+        END IF;
+
+        IF NEW.comprobante_url IS NULL
+           OR NEW.comprobante_url NOT LIKE (SELECT auth.uid())::text || '/%' THEN
+            RAISE EXCEPTION 'La ruta del comprobante no es valida para el usuario autenticado.';
+        END IF;
+
+        NEW.monto_base := v_contrato.monto_alquiler;
+        NEW.monto_cable := CASE WHEN v_contrato.incluye_cable THEN v_contrato.monto_cable ELSE 0.00 END;
+        NEW.monto_total := NEW.monto_base + NEW.monto_cable;
+    END IF;
+
+    IF NEW.estado IN ('APROBADO', 'EN_REVISION')
+       AND (
+           TG_OP = 'INSERT'
+           OR NEW.estado IS DISTINCT FROM OLD.estado
+           OR NEW.contrato_id IS DISTINCT FROM OLD.contrato_id
+           OR NEW.periodo IS DISTINCT FROM OLD.periodo
+       ) THEN
+        IF EXISTS (
+            SELECT 1
+            FROM public.pagos p
+            WHERE p.contrato_id = NEW.contrato_id
+              AND p.periodo = NEW.periodo
+              AND p.id <> COALESCE(NEW.id, '00000000-0000-0000-0000-000000000000'::uuid)
+              AND p.estado IN ('APROBADO', 'EN_REVISION')
+        ) THEN
+            RAISE EXCEPTION 'Ya existe un pago aprobado o en revision para este periodo.';
+        END IF;
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS tr_validar_integridad_pago ON public.pagos;
+CREATE TRIGGER tr_validar_integridad_pago
+    BEFORE INSERT OR UPDATE ON public.pagos
+    FOR EACH ROW EXECUTE FUNCTION public.validar_integridad_pago();
+
+-- Limpia recibo PENDIENTE huerfano (sin comprobante) cuando se aprueba un pago del mismo periodo
+CREATE OR REPLACE FUNCTION public.limpiar_pendiente_al_aprobar_pago()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    IF NEW.estado = 'APROBADO' THEN
+        DELETE FROM public.pagos p
+        WHERE p.contrato_id = NEW.contrato_id
+          AND p.periodo = NEW.periodo
+          AND p.id <> NEW.id
+          AND p.estado = 'PENDIENTE'
+          AND p.comprobante_url IS NULL;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS tr_limpiar_pendiente_al_aprobar_pago ON public.pagos;
+CREATE TRIGGER tr_limpiar_pendiente_al_aprobar_pago
+    AFTER INSERT OR UPDATE OF estado ON public.pagos
+    FOR EACH ROW EXECUTE FUNCTION public.limpiar_pendiente_al_aprobar_pago();
 
 -- ============================================================================
 -- POLITICAS DE SEGURIDAD ROW LEVEL SECURITY (RLS)
@@ -352,6 +492,7 @@ CREATE POLICY "incidencias_insert_inquilino_o_admin"
             AND estado = 'REPORTADO'
             AND fecha_solucion IS NULL
             AND notas_admin IS NULL
+            AND (foto_url IS NULL OR foto_url LIKE (SELECT auth.uid())::text || '/%')
             AND EXISTS (
                 SELECT 1
                 FROM public.contratos c
@@ -454,3 +595,31 @@ CREATE POLICY "incidencias_select_propia_carpeta_o_admin"
             OR public.is_admin()
         )
     );
+
+-- ============================================================================
+-- INDICES DE RENDIMIENTO (RLS, JOINS Y ORDENAMIENTOS FRECUENTES)
+-- ============================================================================
+
+CREATE INDEX IF NOT EXISTS idx_perfiles_rol
+    ON public.perfiles (rol);
+
+CREATE INDEX IF NOT EXISTS idx_contratos_cuarto_estado
+    ON public.contratos (cuarto_id, estado);
+
+CREATE INDEX IF NOT EXISTS idx_contratos_inquilino_estado
+    ON public.contratos (inquilino_id, estado);
+
+CREATE INDEX IF NOT EXISTS idx_pagos_contrato_periodo
+    ON public.pagos (contrato_id, periodo);
+
+CREATE INDEX IF NOT EXISTS idx_pagos_inquilino_created
+    ON public.pagos (inquilino_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_pagos_estado_created
+    ON public.pagos (estado, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_incidencias_estado_fecha
+    ON public.incidencias (estado, fecha_reporte DESC);
+
+CREATE INDEX IF NOT EXISTS idx_incidencias_inquilino_fecha
+    ON public.incidencias (inquilino_id, fecha_reporte DESC);

@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import type { Session } from '@supabase/supabase-js';
 import { supabase } from './lib/supabase';
 import { Perfil, Contrato, Cuarto, Pago } from './types/database';
+import { getPeruCurrentPeriod } from './utils/formatters';
 import { Header } from './components/Header';
 import { BottomNav } from './components/BottomNav';
 import { AuthScreen } from './components/AuthScreen';
@@ -24,7 +26,7 @@ import { SubirPagoYape } from './components/tenant/SubirPagoYape';
 import { ReportarIncidencia } from './components/tenant/ReportarIncidencia';
 
 export const App: React.FC = () => {
-  const [session, setSession] = useState<any>(null);
+  const [session, setSession] = useState<Session | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<string>('cuartos');
   const [theme, setThemeState] = useState<Theme>(getInitialTheme);
@@ -109,15 +111,17 @@ export const App: React.FC = () => {
     enabled: !!session?.user?.id && perfil?.rol === 'INQUILINO',
   });
 
-  // 4. Consulta de Ultimo Pago para el Inquilino
+  // 4. Consulta del pago del periodo actual para el Inquilino (America/Lima)
   const { data: ultimoPago } = useQuery<Pago | null>({
-    queryKey: ['ultimo-pago-inquilino', session?.user?.id],
+    queryKey: ['ultimo-pago-inquilino', session?.user?.id, contratoActivo?.id, getPeruCurrentPeriod()],
     queryFn: async () => {
-      if (!session?.user?.id || perfil?.rol !== 'INQUILINO') return null;
+      if (!session?.user?.id || !contratoActivo?.id || perfil?.rol !== 'INQUILINO') return null;
       const { data, error } = await supabase
         .from('pagos')
         .select('*')
+        .eq('contrato_id', contratoActivo.id)
         .eq('inquilino_id', session.user.id)
+        .eq('periodo', getPeruCurrentPeriod())
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle();
@@ -125,7 +129,7 @@ export const App: React.FC = () => {
       if (error) return null;
       return data;
     },
-    enabled: !!session?.user?.id && perfil?.rol === 'INQUILINO',
+    enabled: !!session?.user?.id && !!contratoActivo?.id && perfil?.rol === 'INQUILINO',
   });
 
   // 5. Contadores para badges del Admin

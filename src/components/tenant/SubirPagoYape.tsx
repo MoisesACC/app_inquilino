@@ -4,7 +4,7 @@ import { supabase } from '../../lib/supabase';
 import { Contrato, Cuarto, Pago } from '../../types/database';
 import { compressImage } from '../../utils/compressImage';
 import { getSignedStorageUrl } from '../../utils/storage';
-import { formatCurrency, formatDate } from '../../utils/formatters';
+import { formatCurrency, formatDate, getPeruCurrentPeriod } from '../../utils/formatters';
 import { Badge } from '../Badge';
 import { Modal } from '../ui/Modal';
 import { useToast } from '../ui/Toast';
@@ -22,7 +22,7 @@ export const SubirPagoYape: React.FC<SubirPagoYapeProps> = ({ contrato, userId, 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [compressedSizeKb, setCompressedSizeKb] = useState<number | null>(null);
-  const [periodo, setPeriodo] = useState(new Date().toISOString().substring(0, 7));
+  const [periodo, setPeriodo] = useState(getPeruCurrentPeriod);
   const [isCompressing, setIsCompressing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [capturaModalUrl, setCapturaModalUrl] = useState<string | null>(null);
@@ -76,9 +76,23 @@ export const SubirPagoYape: React.FC<SubirPagoYapeProps> = ({ contrato, userId, 
     }
   };
 
+  const pagoExistentePeriodo = historial.find(
+    (p) =>
+      p.contrato_id === contrato.id &&
+      p.periodo === periodo &&
+      (p.estado === 'APROBADO' || p.estado === 'EN_REVISION')
+  );
+
   const uploadMutation = useMutation({
     mutationFn: async () => {
       if (!selectedFile) throw new Error('Debe adjuntar una captura');
+      if (pagoExistentePeriodo) {
+        throw new Error(
+          pagoExistentePeriodo.estado === 'APROBADO'
+            ? `El periodo ${periodo} ya figura como Aprobado.`
+            : `Ya envio un comprobante en revision para el periodo ${periodo}.`
+        );
+      }
 
       const ext = selectedFile.name.split('.').pop() || 'webp';
       const filePath = `${userId}/${Date.now()}_yape.${ext}`;
@@ -109,12 +123,16 @@ export const SubirPagoYape: React.FC<SubirPagoYapeProps> = ({ contrato, userId, 
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['pagos-inquilino'] });
       queryClient.invalidateQueries({ queryKey: ['ultimo-pago-inquilino'] });
+      queryClient.invalidateQueries({ queryKey: ['count-pagos-pendientes'] });
       setSelectedFile(null);
       setPreviewUrl(null);
       setCompressedSizeKb(null);
+      showToast('Constancia enviada. Quedo en revision por la administracion.', 'success');
     },
-    onError: (err: any) => {
-      setErrorMsg(err.message || 'Error al registrar el pago');
+    onError: (err: unknown) => {
+      const msg = err instanceof Error ? err.message : 'Error al registrar el pago';
+      setErrorMsg(msg);
+      showToast(msg, 'error');
     },
   });
 
@@ -222,9 +240,17 @@ export const SubirPagoYape: React.FC<SubirPagoYapeProps> = ({ contrato, userId, 
           <strong>Aviso administrativo:</strong> El envio de la constancia cataloga la transaccion en estado <em>En revision</em>. La cancelacion formal del recibo se hace efectiva una vez que el propietario valide el abono en su cuenta de ahorros.
         </div>
 
+        {pagoExistentePeriodo && (
+          <div className="p-3 bg-zinc-100 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 rounded-lg text-xs text-zinc-700 dark:text-zinc-200">
+            {pagoExistentePeriodo.estado === 'APROBADO'
+              ? `El periodo ${periodo} ya cuenta con un pago aprobado.`
+              : `Ya existe un comprobante en revision para el periodo ${periodo}. Espere la validacion del propietario.`}
+          </div>
+        )}
+
         <button
           onClick={() => uploadMutation.mutate()}
-          disabled={!selectedFile || uploadMutation.isPending || isCompressing}
+          disabled={!selectedFile || Boolean(pagoExistentePeriodo) || uploadMutation.isPending || isCompressing}
           className="w-full bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-900 py-2.5 px-4 rounded-lg text-xs font-medium transition-colors disabled:opacity-50"
         >
           {uploadMutation.isPending ? 'Enviando constancia...' : 'Adjuntar constancia de Yape'}

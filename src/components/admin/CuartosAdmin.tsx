@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { Cuarto, Contrato, Perfil } from '../../types/database';
-import { formatCurrency, formatDate } from '../../utils/formatters';
+import { formatCurrency, formatDate, getPeruTodayISO } from '../../utils/formatters';
 import { Badge } from '../Badge';
 import { Modal } from '../ui/Modal';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
@@ -19,7 +19,7 @@ export const CuartosAdmin: React.FC = () => {
 
   // Formulario nuevo contrato
   const [inquilinoId, setInquilinoId] = useState('');
-  const [fechaInicio, setFechaInicio] = useState(new Date().toISOString().split('T')[0]);
+  const [fechaInicio, setFechaInicio] = useState(getPeruTodayISO);
   const [diaCorte, setDiaCorte] = useState(1);
   const [montoAlquiler, setMontoAlquiler] = useState(400);
   const [montoGarantia, setMontoGarantia] = useState(0);
@@ -86,8 +86,23 @@ export const CuartosAdmin: React.FC = () => {
   // Mutacion: Crear Contrato
   const createContratoMutation = useMutation({
     mutationFn: async () => {
-      if (!selectedCuarto || !inquilinoId) throw new Error('Datos incompletos');
+      if (!selectedCuarto || !inquilinoId) {
+        throw new Error('Seleccione una habitacion y un inquilino.');
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaInicio)) {
+        throw new Error('Ingrese una fecha de inicio valida.');
+      }
+      if (!Number.isInteger(diaCorte) || diaCorte < 1 || diaCorte > 31) {
+        throw new Error('El dia de corte debe estar entre 1 y 31.');
+      }
+      if (!Number.isFinite(montoAlquiler) || montoAlquiler <= 0) {
+        throw new Error('El monto de alquiler debe ser mayor a S/ 0.00.');
+      }
+      if (!Number.isFinite(montoGarantia) || montoGarantia < 0) {
+        throw new Error('La garantia no puede ser negativa.');
+      }
 
+      const montoCableConfig = 15.0;
       const { data: nuevoContrato, error: contratoError } = await supabase
         .from('contratos')
         .insert({
@@ -98,7 +113,7 @@ export const CuartosAdmin: React.FC = () => {
           monto_alquiler: montoAlquiler,
           monto_garantia: montoGarantia,
           incluye_cable: incluyeCable,
-          monto_cable: 15.00,
+          monto_cable: montoCableConfig,
           mes_adelantado_inicial: mesAdelantado,
           estado: 'ACTIVO',
           reglas_aceptadas: false,
@@ -108,16 +123,17 @@ export const CuartosAdmin: React.FC = () => {
 
       if (contratoError) throw contratoError;
 
-      // Generar el primer cobro del mes adelantado
+      // Generar el primer cobro del mes adelantado usando la tarifa real del contrato
       const periodoActual = fechaInicio.substring(0, 7);
-      const montoTotalPrimerMes = Number(montoAlquiler) + (incluyeCable ? 15.00 : 0);
+      const montoCableAplicado = incluyeCable ? Number(nuevoContrato.monto_cable) : 0.0;
+      const montoTotalPrimerMes = Number(nuevoContrato.monto_alquiler) + montoCableAplicado;
 
       const { error: pagoError } = await supabase.from('pagos').insert({
         contrato_id: nuevoContrato.id,
         inquilino_id: inquilinoId,
         periodo: periodoActual,
-        monto_base: montoAlquiler,
-        monto_cable: incluyeCable ? 15.00 : 0.00,
+        monto_base: Number(nuevoContrato.monto_alquiler),
+        monto_cable: montoCableAplicado,
         monto_total: montoTotalPrimerMes,
         metodo_pago: 'EFECTIVO',
         estado: 'PENDIENTE',
@@ -129,7 +145,10 @@ export const CuartosAdmin: React.FC = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['cuartos'] });
       queryClient.invalidateQueries({ queryKey: ['contratos-activos'] });
+      queryClient.invalidateQueries({ queryKey: ['contratos-activos-para-pagos'] });
+      queryClient.invalidateQueries({ queryKey: ['contratos-admin-list'] });
       queryClient.invalidateQueries({ queryKey: ['pagos-admin'] });
+      queryClient.invalidateQueries({ queryKey: ['count-pagos-pendientes'] });
       setShowModal(false);
       setSelectedCuarto(null);
     },
@@ -140,13 +159,15 @@ export const CuartosAdmin: React.FC = () => {
     mutationFn: async (contratoId: string) => {
       const { error } = await supabase
         .from('contratos')
-        .update({ estado: 'FINALIZADO', fecha_fin: new Date().toISOString().split('T')[0] })
+        .update({ estado: 'FINALIZADO', fecha_fin: getPeruTodayISO() })
         .eq('id', contratoId);
       if (error) throw error;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['cuartos'] });
       queryClient.invalidateQueries({ queryKey: ['contratos-activos'] });
+      queryClient.invalidateQueries({ queryKey: ['contratos-activos-para-pagos'] });
+      queryClient.invalidateQueries({ queryKey: ['contratos-admin-list'] });
     },
   });
 
@@ -442,7 +463,13 @@ export const CuartosAdmin: React.FC = () => {
                 type="button"
                 onClick={() => createContratoMutation.mutate(undefined, {
                   onSuccess: () => showToast('Contrato activado y primer recibo generado.', 'success'),
-                  onError: () => showToast('No se pudo crear el contrato.', 'error'),
+                  onError: (err: unknown) => {
+                    const msg =
+                      err instanceof Error
+                        ? err.message
+                        : (err as { message?: string })?.message || 'No se pudo crear el contrato.';
+                    showToast(msg, 'error');
+                  },
                 })}
                 disabled={!inquilinoId || createContratoMutation.isPending}
                 className="bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-900 px-4 py-2 rounded-lg text-xs font-medium transition-colors disabled:opacity-50"

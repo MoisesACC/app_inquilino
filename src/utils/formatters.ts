@@ -1,3 +1,5 @@
+import type { Pago } from '../types/database';
+
 /**
  * Formateador de moneda en Soles Peruanos (PEN) con dos decimales exactos.
  */
@@ -6,6 +8,74 @@ export function formatCurrency(amount: number): string {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
+}
+
+/**
+ * Retorna la fecha actual en zona horaria de Peru (America/Lima) en formato YYYY-MM-DD.
+ */
+export function getPeruTodayISO(): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Lima',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
+
+/**
+ * Retorna el periodo actual en zona horaria de Peru (America/Lima) en formato YYYY-MM.
+ */
+export function getPeruCurrentPeriod(): string {
+  return getPeruTodayISO().slice(0, 7);
+}
+
+export type BillingCycleState =
+  | 'AL_DIA'
+  | 'EN_REVISION'
+  | 'RECHAZADO'
+  | 'POR_VENCER'
+  | 'VENCIDO';
+
+export interface BillingCycleStatus {
+  periodoActual: string;
+  fechaCorteISO: string;
+  estado: BillingCycleState;
+  diasAtraso: number;
+}
+
+/**
+ * Calcula el estado real del ciclo de facturacion del mes en curso (America/Lima),
+ * ajustando automaticamente el dia de corte en meses cortos (ej. febrero).
+ */
+export function getBillingCycleStatus(
+  diaCorte: number,
+  pagoPeriodoActual: Pago | null | undefined
+): BillingCycleStatus {
+  const hoyISO = getPeruTodayISO();
+  const [yearStr, monthStr, dayStr] = hoyISO.split('-');
+  const year = Number(yearStr);
+  const month = Number(monthStr);
+  const day = Number(dayStr);
+
+  const ultimoDiaDelMes = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const diaCorteEfectivo = Math.max(1, Math.min(diaCorte, ultimoDiaDelMes));
+  const fechaCorteISO = `${yearStr}-${monthStr}-${String(diaCorteEfectivo).padStart(2, '0')}`;
+  const periodoActual = `${yearStr}-${monthStr}`;
+  const diasAtraso = Math.max(0, day - diaCorteEfectivo);
+
+  if (pagoPeriodoActual?.estado === 'APROBADO') {
+    return { periodoActual, fechaCorteISO, estado: 'AL_DIA', diasAtraso: 0 };
+  }
+  if (pagoPeriodoActual?.estado === 'EN_REVISION') {
+    return { periodoActual, fechaCorteISO, estado: 'EN_REVISION', diasAtraso: 0 };
+  }
+  if (pagoPeriodoActual?.estado === 'RECHAZADO') {
+    return { periodoActual, fechaCorteISO, estado: 'RECHAZADO', diasAtraso };
+  }
+  if (diasAtraso > 0) {
+    return { periodoActual, fechaCorteISO, estado: 'VENCIDO', diasAtraso };
+  }
+  return { periodoActual, fechaCorteISO, estado: 'POR_VENCER', diasAtraso: 0 };
 }
 
 /**

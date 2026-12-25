@@ -1,6 +1,6 @@
 import React from 'react';
 import { Contrato, Cuarto, Pago } from '../../types/database';
-import { formatCurrency, formatDate } from '../../utils/formatters';
+import { formatCurrency, formatDate, getBillingCycleStatus } from '../../utils/formatters';
 import { Badge } from '../Badge';
 import { Calendar, Tv, KeyRound, VolumeX } from 'lucide-react';
 
@@ -20,8 +20,9 @@ export const ResumenInquilino: React.FC<ResumenInquilinoProps> = ({
   const montoCable = contrato.incluye_cable ? Number(contrato.monto_cable) : 0;
   const totalMensual = montoBase + montoCable;
 
-  const estaAlDia = ultimoPago?.estado === 'APROBADO';
-  const enRevision = ultimoPago?.estado === 'EN_REVISION';
+  const ciclo = getBillingCycleStatus(contrato.dia_corte, ultimoPago);
+  const estaAlDia = ciclo.estado === 'AL_DIA';
+  const enRevision = ciclo.estado === 'EN_REVISION';
 
   return (
     <div className="space-y-5">
@@ -40,16 +41,22 @@ export const ResumenInquilino: React.FC<ResumenInquilinoProps> = ({
         data-tour="resumen-cuota"
         className="glass-card rounded-2xl p-5 space-y-4"
       >
-        <div className="flex items-center justify-between pb-3 border-b border-zinc-100 dark:border-zinc-800">
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-zinc-100 dark:border-zinc-800">
           <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-            Estado de cuota actual
+            Estado de cuota · <span className="tabular-nums">{ciclo.periodoActual}</span>
           </span>
-          {estaAlDia ? (
+          {ciclo.estado === 'AL_DIA' ? (
             <Badge variant="emerald">Al dia</Badge>
-          ) : enRevision ? (
+          ) : ciclo.estado === 'EN_REVISION' ? (
             <Badge variant="amber">En validacion de transferencia</Badge>
+          ) : ciclo.estado === 'RECHAZADO' ? (
+            <Badge variant="rose">Comprobante rechazado</Badge>
+          ) : ciclo.estado === 'VENCIDO' ? (
+            <Badge variant="rose">
+              Pago vencido ({ciclo.diasAtraso} {ciclo.diasAtraso === 1 ? 'dia' : 'dias'} de atraso)
+            </Badge>
           ) : (
-            <Badge variant="rose">Pago pendiente</Badge>
+            <Badge variant="amber">Pago pendiente</Badge>
           )}
         </div>
 
@@ -84,10 +91,10 @@ export const ResumenInquilino: React.FC<ResumenInquilinoProps> = ({
         <div className="bg-zinc-50 dark:bg-zinc-950 p-3 rounded-lg border border-zinc-200/60 dark:border-zinc-800/80 text-xs text-zinc-600 dark:text-zinc-400 flex items-center justify-between">
           <span className="flex items-center gap-1.5">
             <Calendar className="w-3.5 h-3.5 stroke-[1.75] text-zinc-700 dark:text-zinc-300" />
-            Dia de corte mensual:
+            Corte de este mes:
           </span>
-          <span className="font-semibold text-zinc-900 dark:text-zinc-100">
-            Dia {contrato.dia_corte} de cada mes
+          <span className="font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
+            {formatDate(ciclo.fechaCorteISO)} (dia {contrato.dia_corte})
           </span>
         </div>
 

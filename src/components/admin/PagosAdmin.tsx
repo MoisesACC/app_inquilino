@@ -2,7 +2,13 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { Pago, Contrato, Cuarto, Perfil } from '../../types/database';
-import { formatCurrency, formatDate, generateWhatsAppReminderUrl } from '../../utils/formatters';
+import {
+  formatCurrency,
+  formatDate,
+  generateWhatsAppReminderUrl,
+  getPeruCurrentPeriod,
+  getPeruTodayISO,
+} from '../../utils/formatters';
 import { getSignedStorageUrl } from '../../utils/storage';
 import { Badge } from '../Badge';
 import { Modal } from '../ui/Modal';
@@ -33,7 +39,7 @@ export const PagosAdmin: React.FC = () => {
 
   // Estados para nuevo pago manual en efectivo
   const [contratoIdManual, setContratoIdManual] = useState('');
-  const [periodoManual, setPeriodoManual] = useState(new Date().toISOString().substring(0, 7));
+  const [periodoManual, setPeriodoManual] = useState(getPeruCurrentPeriod);
   const [observacionesManual, setObservacionesManual] = useState('Abono en efectivo presencial');
 
   // 1. Cargar Pagos con relaciones
@@ -71,7 +77,7 @@ export const PagosAdmin: React.FC = () => {
         .update({
           estado: 'APROBADO',
           fecha_revision: new Date().toISOString(),
-          fecha_pago: new Date().toISOString().split('T')[0],
+          fecha_pago: getPeruTodayISO(),
         })
         .eq('id', pagoId);
       if (error) throw error;
@@ -79,6 +85,7 @@ export const PagosAdmin: React.FC = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['pagos-admin'] });
       queryClient.invalidateQueries({ queryKey: ['resumen-pagos'] });
+      queryClient.invalidateQueries({ queryKey: ['count-pagos-pendientes'] });
     },
   });
 
@@ -97,6 +104,7 @@ export const PagosAdmin: React.FC = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['pagos-admin'] });
+      queryClient.invalidateQueries({ queryKey: ['count-pagos-pendientes'] });
       showToast('Comprobante rechazado.', 'info');
       setPagoPorRechazar(null);
     },
@@ -105,15 +113,56 @@ export const PagosAdmin: React.FC = () => {
     },
   });
 
-  // Mutacion: Registrar pago manual en efectivo
+  // Mutacion: Registrar pago manual en efectivo (evita duplicados y reutiliza recibo PENDIENTE)
   const registrarPagoManualMutation = useMutation({
     mutationFn: async () => {
       const contrato = contratosActivos.find((c) => c.id === contratoIdManual);
       if (!contrato) throw new Error('Contrato no seleccionado');
 
+      const existenteVigente = pagos.find(
+        (p) =>
+          p.contrato_id === contrato.id &&
+          p.periodo === periodoManual &&
+          (p.estado === 'APROBADO' || p.estado === 'EN_REVISION')
+      );
+      if (existenteVigente) {
+        throw new Error(
+          existenteVigente.estado === 'APROBADO'
+            ? `Ya existe un pago aprobado para el periodo ${periodoManual}.`
+            : `Ya existe un comprobante en revision para el periodo ${periodoManual}. Apruebelo o rechacelo antes de registrar otro.`
+        );
+      }
+
+      const existentePendiente = pagos.find(
+        (p) =>
+          p.contrato_id === contrato.id &&
+          p.periodo === periodoManual &&
+          p.estado === 'PENDIENTE'
+      );
+
       const montoBase = Number(contrato.monto_alquiler);
       const montoCable = contrato.incluye_cable ? Number(contrato.monto_cable) : 0;
       const montoTotal = montoBase + montoCable;
+      const hoyPeru = getPeruTodayISO();
+      const ahoraISO = new Date().toISOString();
+
+      if (existentePendiente) {
+        const { error } = await supabase
+          .from('pagos')
+          .update({
+            monto_base: montoBase,
+            monto_cable: montoCable,
+            monto_total: montoTotal,
+            metodo_pago: 'EFECTIVO',
+            estado: 'APROBADO',
+            fecha_pago: hoyPeru,
+            fecha_revision: ahoraISO,
+            observaciones: observacionesManual,
+          })
+          .eq('id', existentePendiente.id);
+        if (error) throw error;
+        return;
+      }
 
       const { error } = await supabase.from('pagos').insert({
         contrato_id: contrato.id,
@@ -124,8 +173,8 @@ export const PagosAdmin: React.FC = () => {
         monto_total: montoTotal,
         metodo_pago: 'EFECTIVO',
         estado: 'APROBADO',
-        fecha_pago: new Date().toISOString().split('T')[0],
-        fecha_revision: new Date().toISOString(),
+        fecha_pago: hoyPeru,
+        fecha_revision: ahoraISO,
         observaciones: observacionesManual,
       });
 
@@ -133,6 +182,7 @@ export const PagosAdmin: React.FC = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['pagos-admin'] });
+      queryClient.invalidateQueries({ queryKey: ['count-pagos-pendientes'] });
       setShowManualPagoModal(false);
       setContratoIdManual('');
     },
@@ -461,7 +511,7 @@ export const PagosAdmin: React.FC = () => {
                 options={contratosActivos.map((c) => ({
                   value: c.id,
                   label: `${c.cuartos?.numero || 'Habitacion'} · ${c.perfiles?.nombre_completo || c.perfiles?.email}`,
-                  description: `Cuota mensual: ${formatCurrency(Number(c.monto_alquiler) + (c.incluye_cable ? 15 : 0))}`,
+                  description: `Cuota mensual: ${formatCurrency(Number(c.monto_alquiler) + (c.incluye_cable ? Number(c.monto_cable) : 0))}`,
                 }))}
               />
             </div>
@@ -503,7 +553,13 @@ export const PagosAdmin: React.FC = () => {
               type="button"
               onClick={() => registrarPagoManualMutation.mutate(undefined, {
                 onSuccess: () => showToast('Pago en efectivo registrado.', 'success'),
-                onError: () => showToast('No se pudo registrar el pago.', 'error'),
+                onError: (err: unknown) => {
+                  const msg =
+                    err instanceof Error
+                      ? err.message
+                      : (err as { message?: string })?.message || 'No se pudo registrar el pago.';
+                  showToast(msg, 'error');
+                },
               })}
               disabled={!contratoIdManual || registrarPagoManualMutation.isPending}
               className="bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-900 px-4 py-2 rounded-lg text-xs font-medium transition-colors disabled:opacity-50"
