@@ -6,6 +6,7 @@ export type MetodoPago = 'EFECTIVO' | 'YAPE';
 export type EstadoIncidencia = 'REPORTADO' | 'EN_PROCESO' | 'SOLUCIONADO';
 export type CategoriaGasto = 'AUTOVALUO' | 'SERVICIOS' | 'MANTENIMIENTO' | 'OTRO';
 export type EstadoGasto = 'PENDIENTE' | 'PAGADO';
+export type TipoServicio = 'LUZ' | 'AGUA' | 'GAS' | 'INTERNET' | 'CABLE' | 'OTRO';
 
 export interface Perfil {
   id: string;
@@ -105,4 +106,29 @@ export interface GastoInmueble {
   notas: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface ServicioConfig {
+  id: string;
+  nombre: string;
+  tipo: TipoServicio;
+  codigo_servicio: string | null;
+  es_monto_fijo: boolean;
+  monto_habitual: number;
+  activo: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ServicioMensual {
+  id: string;
+  servicio_id: string;
+  periodo: string;
+  monto: number;
+  estado: EstadoGasto;
+  fecha_pago: string | null;
+  notas: string | null;
+  created_at: string;
+  updated_at: string;
+  servicios_config?: ServicioConfig;
 }

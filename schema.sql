@@ -180,6 +180,36 @@ CREATE TABLE IF NOT EXISTS public.gastos_inmueble (
 
 ALTER TABLE public.gastos_inmueble ENABLE ROW LEVEL SECURITY;
 
+-- 10. TABLAS DE SERVICIOS DEL PREDIO (Plantilla fija + Historial mensual, solo ADMIN)
+CREATE TABLE IF NOT EXISTS public.servicios_config (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    nombre TEXT NOT NULL,
+    tipo TEXT NOT NULL DEFAULT 'OTRO' CHECK (tipo IN ('LUZ', 'AGUA', 'GAS', 'INTERNET', 'CABLE', 'OTRO')),
+    codigo_servicio TEXT,
+    es_monto_fijo BOOLEAN NOT NULL DEFAULT FALSE,
+    monto_habitual NUMERIC(10,2) NOT NULL DEFAULT 0.00 CHECK (monto_habitual >= 0),
+    activo BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now())
+);
+
+ALTER TABLE public.servicios_config ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE IF NOT EXISTS public.servicios_mensuales (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    servicio_id UUID NOT NULL REFERENCES public.servicios_config(id) ON DELETE CASCADE,
+    periodo TEXT NOT NULL CHECK (periodo ~ '^\d{4}-(0[1-9]|1[0-2])$'),
+    monto NUMERIC(10,2) NOT NULL DEFAULT 0.00 CHECK (monto >= 0),
+    estado TEXT NOT NULL DEFAULT 'PENDIENTE' CHECK (estado IN ('PENDIENTE', 'PAGADO')),
+    fecha_pago DATE,
+    notas TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
+    UNIQUE (servicio_id, periodo)
+);
+
+ALTER TABLE public.servicios_mensuales ENABLE ROW LEVEL SECURITY;
+
 -- ============================================================================
 -- DISPARADORES (TRIGGERS)
 -- ============================================================================
@@ -719,6 +749,19 @@ CREATE POLICY "gastos_inmueble_all_admin"
     USING (public.is_admin())
     WITH CHECK (public.is_admin());
 
+-- Politicas para SERVICIOS_CONFIG y SERVICIOS_MENSUALES (Acceso exclusivo del Administrador)
+DROP POLICY IF EXISTS "servicios_config_all_admin" ON public.servicios_config;
+CREATE POLICY "servicios_config_all_admin"
+    ON public.servicios_config FOR ALL
+    USING (public.is_admin())
+    WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "servicios_mensuales_all_admin" ON public.servicios_mensuales;
+CREATE POLICY "servicios_mensuales_all_admin"
+    ON public.servicios_mensuales FOR ALL
+    USING (public.is_admin())
+    WITH CHECK (public.is_admin());
+
 -- ============================================================================
 -- STORAGE: CREACION Y RESTRICCION DE BUCKETS (OWASP)
 -- Limite de 524288 bytes (500KB) y extensiones estrictas de imagen
@@ -825,3 +868,6 @@ CREATE INDEX IF NOT EXISTS idx_incidencias_inquilino_fecha
 
 CREATE INDEX IF NOT EXISTS idx_gastos_inmueble_anio_cat
     ON public.gastos_inmueble (anio DESC, categoria);
+
+CREATE INDEX IF NOT EXISTS idx_servicios_mensuales_periodo
+    ON public.servicios_mensuales (periodo DESC, estado);

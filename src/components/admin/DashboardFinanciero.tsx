@@ -1,14 +1,23 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
-import { CategoriaGasto, Contrato, Cuarto, EstadoGasto, GastoInmueble, Pago } from '../../types/database';
+import {
+  CategoriaGasto,
+  Contrato,
+  Cuarto,
+  EstadoGasto,
+  GastoInmueble,
+  Pago,
+  ServicioMensual,
+} from '../../types/database';
 import { formatCurrency, formatDate, getPeruCurrentPeriod, getPeruTodayISO } from '../../utils/formatters';
 import { translateError } from '../../utils/errorMessages';
 import { Badge } from '../Badge';
 import { Modal } from '../ui/Modal';
 import { Select } from '../ui/Select';
 import { useToast } from '../ui/Toast';
-import { Landmark, Plus, CheckCircle2, Edit2, AlertTriangle, TrendingUp } from 'lucide-react';
+import { ServiciosPredio } from './ServiciosPredio';
+import { Landmark, Plus, CheckCircle2, Edit2, AlertTriangle, TrendingUp, ChevronDown } from 'lucide-react';
 
 interface DashboardFinancieroProps {
   cuartos: Cuarto[];
@@ -23,6 +32,7 @@ export const DashboardFinanciero: React.FC<DashboardFinancieroProps> = ({ cuarto
   const mesActual = Number(periodoActual.slice(5, 7));
 
   const [showGastoModal, setShowGastoModal] = useState(false);
+  const [autovaluoExpanded, setAutovaluoExpanded] = useState(false);
   const [editingGasto, setEditingGasto] = useState<GastoInmueble | null>(null);
   const [anioInput, setAnioInput] = useState(anioActual);
   const [categoriaInput, setCategoriaInput] = useState<CategoriaGasto>('AUTOVALUO');
@@ -59,6 +69,20 @@ export const DashboardFinanciero: React.FC<DashboardFinancieroProps> = ({ cuarto
     },
   });
 
+  // Servicios del periodo actual (comparte cache con ServiciosPredio)
+  const { data: serviciosMesActual = [] } = useQuery<ServicioMensual[]>({
+    queryKey: ['servicios-mensuales', periodoActual],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('servicios_mensuales')
+        .select('*, servicios_config(*)')
+        .eq('periodo', periodoActual)
+        .order('created_at', { ascending: true });
+      if (error) throw error;
+      return (data as unknown as ServicioMensual[]) || [];
+    },
+  });
+
   // Calculos ejecutivos
   const totalCuartos = cuartos.length;
   const ocupadosCount = cuartos.filter(
@@ -84,6 +108,8 @@ export const DashboardFinanciero: React.FC<DashboardFinancieroProps> = ({ cuarto
   const gastosAnioActual = gastos.filter((g) => g.anio === anioActual);
   const totalGastosAnuales = gastosAnioActual.reduce((acc, g) => acc + Number(g.monto), 0);
   const provisionMensualAutovaluo = totalGastosAnuales / 12;
+  const totalServiciosMes = serviciosMesActual.reduce((acc, s) => acc + Number(s.monto), 0);
+  const balanceNetoMes = recaudadoMes - totalServiciosMes - provisionMensualAutovaluo;
   const ingresoNetoAnual = Math.max(0, rentaAnualProyectada - totalGastosAnuales);
 
   const autovaluoActual = gastosAnioActual.find((g) => g.categoria === 'AUTOVALUO');
@@ -225,46 +251,59 @@ export const DashboardFinanciero: React.FC<DashboardFinancieroProps> = ({ cuarto
 
         <div className="glass-card p-3.5 rounded-2xl">
           <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block font-medium">
-            Proyeccion Neta Anual
+            Balance Neto ({periodoActual})
           </span>
-          <span className="text-lg font-bold text-zinc-900 dark:text-zinc-100 tabular-nums block mt-0.5">
-            {formatCurrency(ingresoNetoAnual)}
+          <span
+            className={`text-lg font-bold tabular-nums block mt-0.5 ${
+              balanceNetoMes >= 0
+                ? 'text-zinc-900 dark:text-zinc-100'
+                : 'text-rose-600 dark:text-rose-400'
+            }`}
+          >
+            {formatCurrency(balanceNetoMes)}
           </span>
           <span className="text-[10px] text-zinc-500 dark:text-zinc-400 tabular-nums">
-            Bruto {formatCurrency(rentaAnualProyectada)} · Gastos {formatCurrency(totalGastosAnuales)}
+            Serv. {formatCurrency(totalServiciosMes)} · Autov. {formatCurrency(provisionMensualAutovaluo)}
           </span>
         </div>
       </div>
 
-      {/* Bloque de Autovaluo y Obligaciones Anuales */}
-      <div className="glass-card rounded-2xl p-4 space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+      {/* Modulo de Servicios Fijos y Variables del Predio */}
+      <ServiciosPredio />
+
+      {/* Bloque colapsable de Autovaluo y Obligaciones Anuales */}
+      <div className="glass-card rounded-2xl p-3.5 md:p-4 space-y-3">
+        <button
+          type="button"
+          onClick={() => setAutovaluoExpanded((prev) => !prev)}
+          aria-expanded={autovaluoExpanded}
+          className="w-full flex items-center justify-between gap-2 text-left"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-7 h-7 rounded-lg bg-zinc-900/6 dark:bg-white/10 flex items-center justify-center text-zinc-700 dark:text-zinc-200 shrink-0">
               <Landmark className="w-4 h-4 stroke-[1.75]" />
             </div>
-            <div>
-              <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">
-                Autovaluo y Gastos del Predio ({anioActual})
+            <div className="min-w-0">
+              <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight truncate">
+                Autovaluo y Gastos Anuales ({anioActual})
               </h3>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                Reserva mensual sugerida:{' '}
-                <strong className="text-zinc-800 dark:text-zinc-200 tabular-nums">
-                  {formatCurrency(provisionMensualAutovaluo)}/mes
-                </strong>
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums truncate">
+                Provision: {formatCurrency(provisionMensualAutovaluo)}/mes · Proy. neta: {formatCurrency(ingresoNetoAnual)}
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={abrirNuevoGasto}
-            className="inline-flex items-center justify-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 px-3 py-1.5 rounded-lg transition-colors self-start sm:self-auto"
-          >
-            <Plus className="w-3.5 h-3.5 stroke-[1.75]" />
-            Registrar gasto
-          </button>
-        </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
+              {formatCurrency(totalGastosAnuales)}
+            </span>
+            <ChevronDown
+              className={`w-4 h-4 stroke-[1.75] text-zinc-400 transition-transform ${
+                autovaluoExpanded ? 'rotate-180' : ''
+              }`}
+            />
+          </div>
+        </button>
 
         {alertaAutovaluo && (
           <div className="flex items-start gap-2 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-[11px] text-amber-800 dark:text-amber-300">
@@ -276,59 +315,74 @@ export const DashboardFinanciero: React.FC<DashboardFinancieroProps> = ({ cuarto
           </div>
         )}
 
-        {gastosAnioActual.length === 0 ? (
-          <p className="text-xs text-zinc-400 dark:text-zinc-500 py-2">
-            Sin gastos registrados para {anioActual}. Agregue el autovaluo anual para calcular su provision mensual.
-          </p>
-        ) : (
-          <div className="divide-y divide-zinc-200/60 dark:divide-white/10">
-            {gastosAnioActual.map((g) => (
-              <div
-                key={g.id}
-                className="py-2.5 first:pt-1 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+        {autovaluoExpanded && (
+          <div className="pt-2 border-t border-zinc-200/60 dark:border-white/10 space-y-2.5">
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={abrirNuevoGasto}
+                className="inline-flex items-center justify-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 px-3 py-1.5 rounded-lg transition-colors"
               >
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium text-zinc-900 dark:text-zinc-100">{g.concepto}</span>
-                    <Badge variant={g.estado === 'PAGADO' ? 'emerald' : 'amber'}>
-                      {g.estado === 'PAGADO' ? 'Pagado' : 'Pendiente'}
-                    </Badge>
-                  </div>
-                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 tabular-nums">
-                    {g.categoria}
-                    {g.fecha_vencimiento ? ` · Vence: ${formatDate(g.fecha_vencimiento)}` : ''}
-                    {g.fecha_pago ? ` · Pagado: ${formatDate(g.fecha_pago)}` : ''}
-                  </div>
-                </div>
+                <Plus className="w-3.5 h-3.5 stroke-[1.75]" />
+                Registrar gasto
+              </button>
+            </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums mr-1">
-                    {formatCurrency(g.monto)}
-                  </span>
-                  {g.estado === 'PENDIENTE' && (
-                    <button
-                      type="button"
-                      onClick={() => marcarPagadoMutation.mutate(g.id)}
-                      disabled={marcarPagadoMutation.isPending}
-                      title="Marcar como pagado"
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors disabled:opacity-50"
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5 stroke-[1.75]" />
-                      Pagado
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => abrirEditarGasto(g)}
-                    title="Editar gasto"
-                    aria-label="Editar gasto"
-                    className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+            {gastosAnioActual.length === 0 ? (
+              <p className="text-xs text-zinc-400 dark:text-zinc-500 py-2">
+                Sin gastos registrados para {anioActual}. Agregue el autovaluo anual para calcular su provision mensual.
+              </p>
+            ) : (
+              <div className="divide-y divide-zinc-200/60 dark:divide-white/10">
+                {gastosAnioActual.map((g) => (
+                  <div
+                    key={g.id}
+                    className="py-2.5 first:pt-1 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
                   >
-                    <Edit2 className="w-3.5 h-3.5 stroke-[1.75]" />
-                  </button>
-                </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-medium text-zinc-900 dark:text-zinc-100">{g.concepto}</span>
+                        <Badge variant={g.estado === 'PAGADO' ? 'emerald' : 'amber'}>
+                          {g.estado === 'PAGADO' ? 'Pagado' : 'Pendiente'}
+                        </Badge>
+                      </div>
+                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 tabular-nums">
+                        {g.categoria}
+                        {g.fecha_vencimiento ? ` · Vence: ${formatDate(g.fecha_vencimiento)}` : ''}
+                        {g.fecha_pago ? ` · Pagado: ${formatDate(g.fecha_pago)}` : ''}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums mr-1">
+                        {formatCurrency(g.monto)}
+                      </span>
+                      {g.estado === 'PENDIENTE' && (
+                        <button
+                          type="button"
+                          onClick={() => marcarPagadoMutation.mutate(g.id)}
+                          disabled={marcarPagadoMutation.isPending}
+                          title="Marcar como pagado"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors disabled:opacity-50"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5 stroke-[1.75]" />
+                          Pagado
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => abrirEditarGasto(g)}
+                        title="Editar gasto"
+                        aria-label="Editar gasto"
+                        className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                      >
+                        <Edit2 className="w-3.5 h-3.5 stroke-[1.75]" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
               </div>
-            ))}
+            )}
           </div>
         )}
       </div>
