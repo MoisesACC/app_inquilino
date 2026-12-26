@@ -11,7 +11,7 @@ import { useToast } from '../ui/Toast';
 import { EditarContratoModal } from './EditarContratoModal';
 import { CrearUsuarioModal } from './CrearUsuarioModal';
 import { descargarPdfContratoIndividual, descargarPdfReporteGlobal } from '../../utils/pdfGenerator';
-import { FileCheck, FileX, Edit2, KeyRound, Copy, RefreshCw, MessageSquare, FileDown, UserPlus, Shield, Users } from 'lucide-react';
+import { FileCheck, FileX, Edit2, KeyRound, Copy, RefreshCw, MessageSquare, FileDown, UserPlus, Shield, Users, ChevronDown } from 'lucide-react';
 
 function generarClaveTemporal(nombre?: string | null): string {
   const base = (nombre || 'Inquilino')
@@ -43,6 +43,13 @@ export const ContratosAdmin: React.FC<ContratosAdminProps> = ({ adminPerfil }) =
   const [exportingGlobal, setExportingGlobal] = useState(false);
   const [showCrearUsuario, setShowCrearUsuario] = useState(false);
   const [filtroRolCuenta, setFiltroRolCuenta] = useState<'TODOS' | 'ADMIN' | 'INQUILINO'>('TODOS');
+  const [expandedContratos, setExpandedContratos] = useState<string[]>([]);
+
+  const toggleContratoExpand = (id: string) => {
+    setExpandedContratos((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
 
   const { data: todosPerfiles = [] } = useQuery<Perfil[]>({
     queryKey: ['perfiles-todos'],
@@ -226,24 +233,79 @@ export const ContratosAdmin: React.FC<ContratosAdminProps> = ({ adminPerfil }) =
       </div>
 
       <div className="space-y-3">
+        {contratos.length > 0 && (
+          <div className="flex md:hidden items-center justify-between">
+            <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
+              Contratos ({contratos.length})
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                setExpandedContratos(
+                  expandedContratos.length === contratos.length ? [] : contratos.map((c) => c.id)
+                )
+              }
+              className="text-[11px] font-medium text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white underline"
+            >
+              {expandedContratos.length === contratos.length ? 'Contraer todo' : 'Expandir todo'}
+            </button>
+          </div>
+        )}
+
         {contratos.length === 0 ? (
           <div className="bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-xl p-8 text-center text-xs text-zinc-400 dark:text-zinc-500">
             No existen contratos emitidos en el sistema.
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-3">
+          <div className="grid grid-cols-1 gap-2.5 md:gap-3">
             {contratos.map((c) => {
               const inquilino = c.perfiles;
               const cuarto = c.cuartos;
               const esActivo = c.estado === 'ACTIVO';
+              const totalMensual = Number(c.monto_alquiler) + (c.incluye_cable ? Number(c.monto_cable) : 0);
+              const isExpanded = expandedContratos.includes(c.id);
 
               return (
                 <div
                   key={c.id}
-                  className="bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-xl p-4 shadow-xs space-y-3"
+                  className="bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-xl p-3.5 md:p-4 shadow-xs"
                 >
+                  {/* Fila compacta colapsable en movil */}
+                  <button
+                    type="button"
+                    onClick={() => toggleContratoExpand(c.id)}
+                    aria-expanded={isExpanded}
+                    className="md:hidden w-full flex items-center justify-between gap-2 text-left"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-semibold text-zinc-900 dark:text-zinc-100 text-sm shrink-0">
+                          {cuarto?.numero || 'Habitacion'}
+                        </span>
+                        <Badge variant={esActivo ? 'emerald' : 'zinc'}>
+                          {esActivo ? 'Activo' : 'Finalizado'}
+                        </Badge>
+                      </div>
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 truncate">
+                        {inquilino?.nombre_completo || inquilino?.email} · Corte dia {c.dia_corte}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
+                        {formatCurrency(totalMensual)}
+                      </span>
+                      <ChevronDown
+                        className={`w-4 h-4 stroke-[1.75] text-zinc-400 transition-transform ${
+                          isExpanded ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </div>
+                  </button>
+
+                  {/* Contenido detallado (siempre abierto en escritorio, desplegable en movil) */}
+                  <div className={`${isExpanded ? 'block mt-3 pt-3 border-t border-zinc-100 dark:border-zinc-800' : 'hidden'} md:block space-y-3`}>
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-zinc-100 dark:border-zinc-800 pb-3">
-                    <div className="flex items-center gap-2">
+                    <div className="hidden md:flex items-center gap-2">
                       <span className="font-semibold text-zinc-900 dark:text-zinc-100 text-sm">
                         {cuarto?.numero || 'Habitacion'}
                       </span>
@@ -368,6 +430,7 @@ export const ContratosAdmin: React.FC<ContratosAdminProps> = ({ adminPerfil }) =
                         Finalizar contrato
                       </button>
                     )}
+                  </div>
                   </div>
                 </div>
               );

@@ -1,8 +1,14 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
-import { Cuarto, Contrato, Perfil } from '../../types/database';
-import { formatCurrency, formatDate, getPeruTodayISO } from '../../utils/formatters';
+import { Cuarto, Contrato, Pago, Perfil } from '../../types/database';
+import {
+  formatCurrency,
+  formatDate,
+  getBillingCycleStatus,
+  getPeruCurrentPeriod,
+  getPeruTodayISO,
+} from '../../utils/formatters';
 import { translateError } from '../../utils/errorMessages';
 import { Badge } from '../Badge';
 import { Modal } from '../ui/Modal';
@@ -12,7 +18,7 @@ import { useToast } from '../ui/Toast';
 import { DashboardFinanciero } from './DashboardFinanciero';
 import { EditarContratoModal } from './EditarContratoModal';
 import { descargarPdfContratoIndividual, descargarPdfReporteGlobal } from '../../utils/pdfGenerator';
-import { Plus, Tv, UserCheck, RefreshCw, Edit2, FileDown } from 'lucide-react';
+import { Plus, Tv, UserCheck, RefreshCw, Edit2, FileDown, ChevronDown } from 'lucide-react';
 
 interface CuartosAdminProps {
   adminPerfil?: Perfil;
@@ -26,6 +32,8 @@ export const CuartosAdmin: React.FC<CuartosAdminProps> = ({ adminPerfil }) => {
   const [editingContrato, setEditingContrato] = useState<(Contrato & { cuartos?: Cuarto; perfiles?: Perfil }) | null>(null);
   const [contratoPorFinalizar, setContratoPorFinalizar] = useState<{ id: string; cuartoNumero: string } | null>(null);
   const [exportingGlobal, setExportingGlobal] = useState(false);
+  const [expandedCuartos, setExpandedCuartos] = useState<number[]>([]);
+  const periodoActual = getPeruCurrentPeriod();
 
   // Formulario nuevo contrato
   const [inquilinoId, setInquilinoId] = useState('');
@@ -63,6 +71,19 @@ export const CuartosAdmin: React.FC<CuartosAdminProps> = ({ adminPerfil }) => {
     },
   });
 
+  // 2b. Pagos del periodo actual (comparte cache con DashboardFinanciero)
+  const { data: pagosPeriodo = [] } = useQuery<Pago[]>({
+    queryKey: ['pagos-periodo-dashboard', periodoActual],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('pagos')
+        .select('*')
+        .eq('periodo', periodoActual);
+      if (error) throw error;
+      return data || [];
+    },
+  });
+
   // 3. Cargar lista de Inquilinos registrados (siempre fresca para detectar registros nuevos)
   const {
     data: perfiles = [],
@@ -86,6 +107,32 @@ export const CuartosAdmin: React.FC<CuartosAdminProps> = ({ adminPerfil }) => {
 
   // Total de habitaciones
   const totalCuartos = cuartos.length;
+
+  const toggleCuartoExpand = (cuartoId: number) => {
+    setExpandedCuartos((prev) =>
+      prev.includes(cuartoId) ? prev.filter((id) => id !== cuartoId) : [...prev, cuartoId]
+    );
+  };
+
+  const todosExpandidos = cuartos.length > 0 && expandedCuartos.length === cuartos.length;
+
+  const toggleTodosCuartos = () => {
+    if (todosExpandidos) {
+      setExpandedCuartos([]);
+    } else {
+      setExpandedCuartos(cuartos.map((c) => c.id));
+    }
+  };
+
+  const getPagoPeriodoContrato = (contratoId: string): Pago | null => {
+    const lista = pagosPeriodo.filter((p) => p.contrato_id === contratoId);
+    if (lista.length === 0) return null;
+    return (
+      lista.find((p) => p.estado === 'APROBADO') ||
+      lista.find((p) => p.estado === 'EN_REVISION') ||
+      lista[0]
+    );
+  };
 
   const handleDescargarReporteGlobal = async () => {
     try {
@@ -234,115 +281,192 @@ export const CuartosAdmin: React.FC<CuartosAdminProps> = ({ adminPerfil }) => {
       {/* Dashboard Financiero y Control de Autovaluo */}
       <DashboardFinanciero cuartos={cuartos} contratos={contratos} />
 
-      {/* Grid de Habitaciones */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      {/* Control rapido de acordeon solo en movil */}
+      <div className="flex md:hidden items-center justify-between pt-1">
+        <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
+          Habitaciones ({totalCuartos}) · Periodo {periodoActual}
+        </span>
+        <button
+          type="button"
+          onClick={toggleTodosCuartos}
+          className="text-[11px] font-medium text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white underline"
+        >
+          {todosExpandidos ? 'Contraer todo' : 'Expandir todo'}
+        </button>
+      </div>
+
+      {/* Grid de Habitaciones (colapsables en movil, completas en escritorio) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4">
         {cuartos.map((cuarto) => {
           const contratoActivo = contratos.find((c) => c.cuarto_id === cuarto.id);
           const estaOcupado = cuarto.estado === 'OCUPADO' || !!contratoActivo;
           const montoAlquilerVigente = contratoActivo ? Number(contratoActivo.monto_alquiler) : Number(cuarto.precio_base);
           const montoCableVigente = contratoActivo && contratoActivo.incluye_cable ? Number(contratoActivo.monto_cable) : 0;
           const totalMensualVigente = montoAlquilerVigente + montoCableVigente;
+          const pagoMes = contratoActivo ? getPagoPeriodoContrato(contratoActivo.id) : null;
+          const cicloPago = contratoActivo ? getBillingCycleStatus(contratoActivo.dia_corte, pagoMes) : null;
+          const isExpanded = expandedCuartos.includes(cuarto.id);
+
+          const renderEstadoPagoBadge = () => {
+            if (!cicloPago) return null;
+            if (cicloPago.estado === 'AL_DIA') {
+              return <Badge variant="emerald">Al dia</Badge>;
+            }
+            if (cicloPago.estado === 'EN_REVISION') {
+              return <Badge variant="amber">En revision</Badge>;
+            }
+            if (cicloPago.estado === 'VENCIDO') {
+              return <Badge variant="rose">Vencido · {cicloPago.diasAtraso}d</Badge>;
+            }
+            if (cicloPago.estado === 'RECHAZADO') {
+              return <Badge variant="rose">Rechazado</Badge>;
+            }
+            return <Badge variant="amber">Pendiente</Badge>;
+          };
 
           return (
             <div
               key={cuarto.id}
-              className="glass-card rounded-2xl p-4 flex flex-col justify-between transition-all hover:border-zinc-300 dark:hover:border-white/20"
+              className="glass-card rounded-2xl p-3.5 md:p-4 flex flex-col justify-between transition-all hover:border-zinc-300 dark:hover:border-white/20"
             >
-              <div>
-                <div className="flex items-start justify-between">
-                  <div>
-                    <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">
+              {/* Cabecera compacta clickable en movil (acordeon) */}
+              <button
+                type="button"
+                onClick={() => toggleCuartoExpand(cuarto.id)}
+                aria-expanded={isExpanded}
+                className="md:hidden w-full flex items-center justify-between gap-2 text-left"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight shrink-0">
                       {cuarto.numero}
                     </h3>
-                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">Piso {cuarto.piso}</p>
-                  </div>
-                  <Badge variant={estaOcupado ? 'rose' : 'emerald'}>
-                    {estaOcupado ? 'Ocupado' : 'Disponible'}
-                  </Badge>
-                </div>
-
-                <div className="mt-3 py-2 border-y border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between text-xs">
-                  <span className="text-zinc-500 dark:text-zinc-400">
-                    {contratoActivo ? 'Mensualidad vigente' : 'Tarifa referencial'}
-                  </span>
-                  <div className="text-right">
-                    <span className="font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
-                      {formatCurrency(totalMensualVigente)}
-                    </span>
-                    {contratoActivo && contratoActivo.incluye_cable && (
-                      <span className="block text-[10px] text-zinc-500 dark:text-zinc-400 tabular-nums">
-                        {formatCurrency(montoAlquilerVigente)} + {formatCurrency(montoCableVigente)} cable
-                      </span>
+                    {estaOcupado ? (
+                      renderEstadoPagoBadge()
+                    ) : (
+                      <Badge variant="emerald">Disponible</Badge>
                     )}
                   </div>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 truncate">
+                    {contratoActivo
+                      ? `${contratoActivo.perfiles?.nombre_completo || contratoActivo.perfiles?.email} · Corte dia ${contratoActivo.dia_corte}`
+                      : `Piso ${cuarto.piso} · Sin contrato`}
+                  </p>
                 </div>
 
-                {/* Info Inquilino */}
-                {contratoActivo ? (
-                  <div className="mt-3 bg-zinc-50 dark:bg-zinc-950 p-2.5 rounded-lg border border-zinc-200/60 dark:border-zinc-800/80 text-xs space-y-1">
-                    <div className="flex items-center gap-1.5 text-zinc-900 dark:text-zinc-200 font-medium">
-                      <UserCheck className="w-3.5 h-3.5 stroke-[1.75] text-zinc-700 dark:text-zinc-400" />
-                      <span className="truncate">{contratoActivo.perfiles?.nombre_completo || contratoActivo.perfiles?.email}</span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
+                    {formatCurrency(totalMensualVigente)}
+                  </span>
+                  <ChevronDown
+                    className={`w-4 h-4 stroke-[1.75] text-zinc-400 transition-transform ${
+                      isExpanded ? 'rotate-180' : ''
+                    }`}
+                  />
+                </div>
+              </button>
+
+              {/* Contenido completo (siempre visible en escritorio, colapsable en movil) */}
+              <div className={`${isExpanded ? 'block mt-3 pt-3 border-t border-zinc-100 dark:border-zinc-800/80' : 'hidden'} md:flex md:flex-col md:flex-1 md:justify-between`}>
+                <div>
+                  <div className="hidden md:flex items-start justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">
+                        {cuarto.numero}
+                      </h3>
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">Piso {cuarto.piso}</p>
                     </div>
-                    <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
-                      <span>Corte: dia {contratoActivo.dia_corte}</span>
-                      {contratoActivo.incluye_cable && (
-                        <span className="inline-flex items-center gap-1 text-zinc-700 dark:text-zinc-300 tabular-nums">
-                          <Tv className="w-3 h-3 stroke-[1.75]" /> Cable (+{formatCurrency(contratoActivo.monto_cable)})
+                    <div className="flex flex-wrap items-center justify-end gap-1">
+                      <Badge variant={estaOcupado ? 'rose' : 'emerald'}>
+                        {estaOcupado ? 'Ocupado' : 'Disponible'}
+                      </Badge>
+                      {estaOcupado && renderEstadoPagoBadge()}
+                    </div>
+                  </div>
+
+                  <div className="md:mt-3 py-2 border-y border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between text-xs">
+                    <span className="text-zinc-500 dark:text-zinc-400">
+                      {contratoActivo ? 'Mensualidad vigente' : 'Tarifa referencial'}
+                    </span>
+                    <div className="text-right">
+                      <span className="font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
+                        {formatCurrency(totalMensualVigente)}
+                      </span>
+                      {contratoActivo && contratoActivo.incluye_cable && (
+                        <span className="block text-[10px] text-zinc-500 dark:text-zinc-400 tabular-nums">
+                          {formatCurrency(montoAlquilerVigente)} + {formatCurrency(montoCableVigente)} cable
                         </span>
                       )}
                     </div>
-                    <div className="text-[11px] text-zinc-400 dark:text-zinc-500">
-                      Inicio: {formatDate(contratoActivo.fecha_inicio)}
-                    </div>
                   </div>
-                ) : (
-                  <p className="mt-3 text-xs text-zinc-400 dark:text-zinc-600 italic">
-                    Sin contrato vigente asignado.
-                  </p>
-                )}
-              </div>
 
-              {/* Acciones */}
-              <div className="mt-4 pt-3 border-t border-zinc-100 dark:border-zinc-800/80">
-                {estaOcupado && contratoActivo ? (
-                  <div className="grid grid-cols-3 gap-1.5">
+                  {/* Info Inquilino */}
+                  {contratoActivo ? (
+                    <div className="mt-3 bg-zinc-50 dark:bg-zinc-950 p-2.5 rounded-lg border border-zinc-200/60 dark:border-zinc-800/80 text-xs space-y-1">
+                      <div className="flex items-center gap-1.5 text-zinc-900 dark:text-zinc-200 font-medium">
+                        <UserCheck className="w-3.5 h-3.5 stroke-[1.75] text-zinc-700 dark:text-zinc-400" />
+                        <span className="truncate">{contratoActivo.perfiles?.nombre_completo || contratoActivo.perfiles?.email}</span>
+                      </div>
+                      <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
+                        <span>Piso {cuarto.piso} · Corte: dia {contratoActivo.dia_corte}</span>
+                        {contratoActivo.incluye_cable && (
+                          <span className="inline-flex items-center gap-1 text-zinc-700 dark:text-zinc-300 tabular-nums">
+                            <Tv className="w-3 h-3 stroke-[1.75]" /> Cable (+{formatCurrency(contratoActivo.monto_cable)})
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-zinc-400 dark:text-zinc-500">
+                        Inicio: {formatDate(contratoActivo.fecha_inicio)}
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="mt-3 text-xs text-zinc-400 dark:text-zinc-600 italic">
+                      Sin contrato vigente asignado.
+                    </p>
+                  )}
+                </div>
+
+                {/* Acciones */}
+                <div className="mt-4 pt-3 border-t border-zinc-100 dark:border-zinc-800/80">
+                  {estaOcupado && contratoActivo ? (
+                    <div className="grid grid-cols-3 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setEditingContrato({ ...contratoActivo, cuartos: cuarto })}
+                        className="inline-flex items-center justify-center gap-1 text-[11px] text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 py-1.5 px-2 rounded-lg transition-colors border border-zinc-200 dark:border-zinc-700 font-medium"
+                      >
+                        <Edit2 className="w-3 h-3 stroke-[1.75]" />
+                        Editar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void descargarPdfContratoIndividual({ ...contratoActivo, cuartos: cuarto }, adminPerfil);
+                        }}
+                        className="inline-flex items-center justify-center gap-1 text-[11px] text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 py-1.5 px-2 rounded-lg transition-colors border border-zinc-200 dark:border-zinc-700 font-medium"
+                      >
+                        <FileDown className="w-3 h-3 stroke-[1.75]" />
+                        PDF
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setContratoPorFinalizar({ id: contratoActivo.id, cuartoNumero: cuarto.numero })}
+                        disabled={finalizarContratoMutation.isPending}
+                        className="text-center text-[11px] text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 py-1.5 px-2 rounded-lg transition-colors border border-rose-200 dark:border-rose-900 font-medium disabled:opacity-50"
+                      >
+                        Finalizar
+                      </button>
+                    </div>
+                  ) : (
                     <button
-                      type="button"
-                      onClick={() => setEditingContrato({ ...contratoActivo, cuartos: cuarto })}
-                      className="inline-flex items-center justify-center gap-1 text-[11px] text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 py-1.5 px-2 rounded-lg transition-colors border border-zinc-200 dark:border-zinc-700 font-medium"
+                      onClick={() => abrirModalContrato(cuarto)}
+                      className="w-full flex items-center justify-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-900 py-1.5 px-3 rounded-lg text-xs font-medium transition-colors"
                     >
-                      <Edit2 className="w-3 h-3 stroke-[1.75]" />
-                      Editar
+                      <Plus className="w-3.5 h-3.5 stroke-[1.75]" />
+                      Asignar contrato
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void descargarPdfContratoIndividual({ ...contratoActivo, cuartos: cuarto }, adminPerfil);
-                      }}
-                      className="inline-flex items-center justify-center gap-1 text-[11px] text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 py-1.5 px-2 rounded-lg transition-colors border border-zinc-200 dark:border-zinc-700 font-medium"
-                    >
-                      <FileDown className="w-3 h-3 stroke-[1.75]" />
-                      PDF
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setContratoPorFinalizar({ id: contratoActivo.id, cuartoNumero: cuarto.numero })}
-                      disabled={finalizarContratoMutation.isPending}
-                      className="text-center text-[11px] text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 py-1.5 px-2 rounded-lg transition-colors border border-rose-200 dark:border-rose-900 font-medium disabled:opacity-50"
-                    >
-                      Finalizar
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    onClick={() => abrirModalContrato(cuarto)}
-                    className="w-full flex items-center justify-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-900 py-1.5 px-3 rounded-lg text-xs font-medium transition-colors"
-                  >
-                    <Plus className="w-3.5 h-3.5 stroke-[1.75]" />
-                    Asignar contrato
-                  </button>
-                )}
+                  )}
+                </div>
               </div>
             </div>
           );

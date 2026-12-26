@@ -6,6 +6,7 @@ import {
   formatCurrency,
   formatDate,
   generateWhatsAppReminderUrl,
+  getBillingCycleStatus,
   getPeruCurrentPeriod,
   getPeruTodayISO,
 } from '../../utils/formatters';
@@ -26,6 +27,8 @@ export const PagosAdmin: React.FC = () => {
   const [loadingComprobanteId, setLoadingComprobanteId] = useState<string | null>(null);
   const [pagoPorRechazar, setPagoPorRechazar] = useState<string | null>(null);
   const [showManualPagoModal, setShowManualPagoModal] = useState(false);
+  const [filtroCobranza, setFiltroCobranza] = useState<'TODOS' | 'PENDIENTES' | 'AL_DIA'>('TODOS');
+  const periodoActual = getPeruCurrentPeriod();
 
   const handleVerComprobante = async (pagoId: string, storedPath: string) => {
     try {
@@ -248,6 +251,35 @@ export const PagosAdmin: React.FC = () => {
   const pagosPendientes = pagos.filter((p) => p.estado === 'PENDIENTE' || p.estado === 'EN_REVISION');
   const pagosHistorial = pagos.filter((p) => p.estado === 'APROBADO' || p.estado === 'RECHAZADO');
 
+  // Estado de cobranza del mes actual por contrato activo
+  const estadoCobranzaMes = [...contratosActivos]
+    .sort((a, b) => a.cuarto_id - b.cuarto_id)
+    .map((c) => {
+      const pagosDelMes = pagos.filter((p) => p.contrato_id === c.id && p.periodo === periodoActual);
+      const pagoRef =
+        pagosDelMes.find((p) => p.estado === 'APROBADO') ||
+        pagosDelMes.find((p) => p.estado === 'EN_REVISION') ||
+        pagosDelMes[0] ||
+        null;
+      const ciclo = getBillingCycleStatus(c.dia_corte, pagoRef);
+      const totalMensual = Number(c.monto_alquiler) + (c.incluye_cable ? Number(c.monto_cable) : 0);
+      return { contrato: c, pagoRef, ciclo, totalMensual };
+    });
+
+  const alDiaCount = estadoCobranzaMes.filter((item) => item.ciclo.estado === 'AL_DIA').length;
+  const cobranzaFiltrada = estadoCobranzaMes.filter((item) => {
+    if (filtroCobranza === 'AL_DIA') return item.ciclo.estado === 'AL_DIA';
+    if (filtroCobranza === 'PENDIENTES') return item.ciclo.estado !== 'AL_DIA';
+    return true;
+  });
+
+  const abrirPagoParaContrato = (contratoId: string) => {
+    setContratoIdManual(contratoId);
+    setPeriodoManual(periodoActual);
+    setFechaPagoManual(getPeruTodayISO());
+    setShowManualPagoModal(true);
+  };
+
   const getBadgeVariant = (estado: Pago['estado']) => {
     switch (estado) {
       case 'APROBADO':
@@ -302,6 +334,126 @@ export const PagosAdmin: React.FC = () => {
           <Plus className="w-3.5 h-3.5 stroke-[1.75]" />
           Registrar pago
         </button>
+      </div>
+
+      {/* Estado de cobranza del mes actual (semaforo por inquilino) */}
+      <div className="glass-card rounded-2xl p-4 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">
+              Estado de cobranza · Periodo <span className="tabular-nums">{periodoActual}</span>
+            </h3>
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
+              {alDiaCount} de {estadoCobranzaMes.length} inquilinos al dia este mes
+            </p>
+          </div>
+
+          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 self-start">
+            {([
+              { id: 'TODOS', label: 'Todos' },
+              { id: 'PENDIENTES', label: 'Por cobrar' },
+              { id: 'AL_DIA', label: 'Al dia' },
+            ] as const).map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setFiltroCobranza(f.id)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors ${
+                  filtroCobranza === f.id
+                    ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-xs'
+                    : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {cobranzaFiltrada.length === 0 ? (
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 py-3 text-center">
+            {filtroCobranza === 'PENDIENTES'
+              ? 'Todos los inquilinos activos estan al dia en este periodo.'
+              : 'Sin contratos activos para mostrar en este filtro.'}
+          </p>
+        ) : (
+          <div className="divide-y divide-zinc-200/60 dark:divide-white/10">
+            {cobranzaFiltrada.map(({ contrato, pagoRef, ciclo, totalMensual }) => {
+              const inquilino = contrato.perfiles;
+              const cuarto = contrato.cuartos;
+              const esAlDia = ciclo.estado === 'AL_DIA';
+
+              return (
+                <div
+                  key={contrato.id}
+                  className="py-2.5 first:pt-1 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                        {cuarto?.numero || 'Habitacion'}
+                      </span>
+                      <span className="text-zinc-600 dark:text-zinc-300 truncate">
+                        {inquilino?.nombre_completo || inquilino?.email}
+                      </span>
+                      {ciclo.estado === 'AL_DIA' ? (
+                        <Badge variant="emerald">Al dia</Badge>
+                      ) : ciclo.estado === 'EN_REVISION' ? (
+                        <Badge variant="amber">En revision</Badge>
+                      ) : ciclo.estado === 'VENCIDO' ? (
+                        <Badge variant="rose">Vencido · {ciclo.diasAtraso}d</Badge>
+                      ) : ciclo.estado === 'RECHAZADO' ? (
+                        <Badge variant="rose">Rechazado</Badge>
+                      ) : (
+                        <Badge variant="amber">Pendiente</Badge>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 tabular-nums">
+                      Corte: dia {contrato.dia_corte} ({formatDate(ciclo.fechaCorteISO)})
+                      {esAlDia && pagoRef?.fecha_pago ? ` · Pagado el ${formatDate(pagoRef.fecha_pago)}` : ''}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+                    <span className="font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums mr-1">
+                      {formatCurrency(totalMensual)}
+                    </span>
+                    {!esAlDia && (
+                      <div className="flex items-center gap-1.5">
+                        {inquilino?.telefono && (
+                          <a
+                            href={generateWhatsAppReminderUrl({
+                              phone: inquilino.telefono,
+                              tenantName: inquilino.nombre_completo || 'Inquilino',
+                              roomNumber: cuarto?.numero || 'Habitacion',
+                              period: periodoActual,
+                              amount: totalMensual,
+                            })}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title="Recordatorio por WhatsApp"
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-zinc-200 dark:border-zinc-700 text-[11px] font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                          >
+                            <MessageSquare className="w-3 h-3 stroke-[1.75]" />
+                            WhatsApp
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => abrirPagoParaContrato(contrato.id)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-900 text-[11px] font-medium transition-colors"
+                        >
+                          <Plus className="w-3 h-3 stroke-[1.75]" />
+                          Registrar
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Seccion 1: Por revisar o cobrar */}
