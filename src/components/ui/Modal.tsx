@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 interface ModalProps {
@@ -14,9 +15,10 @@ interface ModalProps {
 
 /**
  * Dialogo modal accesible (WCAG 2.2 AA / WAI-ARIA APG):
+ * - Montado via createPortal en document.body para evitar cortes por backdrop-filter / z-index
  * - role="dialog", aria-modal="true", aria-labelledby
- * - Cierre con tecla Escape (si onClose esta definido)
- * - Restauracion automatica del foco al elemento disparador
+ * - Cierre con tecla Escape (si onClose esta definido) sin reiniciar foco en cada tecla
+ * - Restauracion automatica del foco al elemento disparador al cerrar
  * - Area tactil de cierre >= 44x44px
  */
 export const Modal: React.FC<ModalProps> = ({
@@ -32,6 +34,8 @@ export const Modal: React.FC<ModalProps> = ({
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
@@ -40,15 +44,17 @@ export const Modal: React.FC<ModalProps> = ({
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
-    // Enfocar el contenedor del dialogo al abrir
+    // Enfocar el contenedor del dialogo unicamente al abrir (no en re-renders)
     const timer = window.setTimeout(() => {
-      dialogRef.current?.focus();
+      if (dialogRef.current && !dialogRef.current.contains(document.activeElement)) {
+        dialogRef.current.focus();
+      }
     }, 0);
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && onClose) {
+      if (e.key === 'Escape' && onCloseRef.current) {
         e.stopPropagation();
-        onClose();
+        onCloseRef.current();
         return;
       }
 
@@ -79,15 +85,15 @@ export const Modal: React.FC<ModalProps> = ({
       document.body.style.overflow = prevOverflow;
       previousFocusRef.current?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/75 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-zinc-950/75 p-4 backdrop-blur-xs"
       onClick={() => {
-        if (closeOnBackdrop && onClose) onClose();
+        if (closeOnBackdrop && onCloseRef.current) onCloseRef.current();
       }}
     >
       <div
@@ -99,7 +105,7 @@ export const Modal: React.FC<ModalProps> = ({
         onClick={(e) => e.stopPropagation()}
         className={`glass-modal rounded-2xl ${maxWidthClass} w-full max-h-[88dvh] flex flex-col overflow-hidden outline-none`}
       >
-        <div className="px-5 py-3.5 border-b border-zinc-200/70 dark:border-white/10 flex items-start justify-between gap-3">
+        <div className="px-5 py-3.5 border-b border-zinc-200/70 dark:border-white/10 flex items-start justify-between gap-3 shrink-0">
           <div className="min-w-0">
             <h2
               id={titleId}
@@ -123,8 +129,9 @@ export const Modal: React.FC<ModalProps> = ({
           )}
         </div>
 
-        <div className="overflow-y-auto flex-1">{children}</div>
+        <div className="overflow-y-auto overscroll-contain flex-1">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
