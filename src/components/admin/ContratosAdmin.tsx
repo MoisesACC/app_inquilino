@@ -334,9 +334,11 @@ export const ContratosAdmin: React.FC<ContratosAdminProps> = ({ adminPerfil }) =
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-zinc-600 dark:text-zinc-400">
-                    <div>
-                      <span className="text-zinc-400 dark:text-zinc-500 block text-[11px]">Condiciones economicas</span>
-                      <span className="font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
+                    <div className={c.incluye_cable || Number(c.monto_garantia) > 0 ? 'block' : 'hidden md:block'}>
+                      <span className="text-zinc-400 dark:text-zinc-500 block text-[11px]">
+                        {c.incluye_cable || Number(c.monto_garantia) > 0 ? 'Desglose economico' : 'Condiciones economicas'}
+                      </span>
+                      <span className="hidden md:inline font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
                         {formatCurrency(Number(c.monto_alquiler) + (c.incluye_cable ? Number(c.monto_cable) : 0))} mensual
                       </span>
                       {c.incluye_cable && (
@@ -352,8 +354,8 @@ export const ContratosAdmin: React.FC<ContratosAdminProps> = ({ adminPerfil }) =
                     </div>
 
                     <div>
-                      <span className="text-zinc-400 dark:text-zinc-500 block text-[11px]">Plazos de corte</span>
-                      <span className="text-zinc-800 dark:text-zinc-200">Dia {c.dia_corte} de cada mes</span>
+                      <span className="text-zinc-400 dark:text-zinc-500 block text-[11px]">Vigencia</span>
+                      <span className="hidden md:block text-zinc-800 dark:text-zinc-200">Dia {c.dia_corte} de cada mes</span>
                       <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block">
                         Inicio: {formatDate(c.fecha_inicio)}
                       </span>

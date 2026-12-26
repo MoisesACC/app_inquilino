@@ -384,7 +384,7 @@ export const CuartosAdmin: React.FC<CuartosAdminProps> = ({ adminPerfil }) => {
                     </div>
                   </div>
 
-                  <div className="md:mt-3 py-2 border-y border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between text-xs">
+                  <div className="hidden md:flex md:mt-3 py-2 border-y border-zinc-100 dark:border-zinc-800/80 items-center justify-between text-xs">
                     <span className="text-zinc-500 dark:text-zinc-400">
                       {contratoActivo ? 'Mensualidad vigente' : 'Tarifa referencial'}
                     </span>
@@ -402,25 +402,34 @@ export const CuartosAdmin: React.FC<CuartosAdminProps> = ({ adminPerfil }) => {
 
                   {/* Info Inquilino */}
                   {contratoActivo ? (
-                    <div className="mt-3 bg-zinc-50 dark:bg-zinc-950 p-2.5 rounded-lg border border-zinc-200/60 dark:border-zinc-800/80 text-xs space-y-1">
-                      <div className="flex items-center gap-1.5 text-zinc-900 dark:text-zinc-200 font-medium">
+                    <div className="md:mt-3 bg-zinc-50 dark:bg-zinc-950 p-2.5 rounded-lg border border-zinc-200/60 dark:border-zinc-800/80 text-xs space-y-1">
+                      <div className="hidden md:flex items-center gap-1.5 text-zinc-900 dark:text-zinc-200 font-medium">
                         <UserCheck className="w-3.5 h-3.5 stroke-[1.75] text-zinc-700 dark:text-zinc-400" />
                         <span className="truncate">{contratoActivo.perfiles?.nombre_completo || contratoActivo.perfiles?.email}</span>
                       </div>
                       <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
-                        <span>Piso {cuarto.piso} · Corte: dia {contratoActivo.dia_corte}</span>
-                        {contratoActivo.incluye_cable && (
-                          <span className="inline-flex items-center gap-1 text-zinc-700 dark:text-zinc-300 tabular-nums">
-                            <Tv className="w-3 h-3 stroke-[1.75]" /> Cable (+{formatCurrency(contratoActivo.monto_cable)})
+                        <span>
+                          Piso {cuarto.piso}
+                          <span className="hidden md:inline"> · Corte: dia {contratoActivo.dia_corte}</span>
+                        </span>
+                        <span className="text-zinc-500 dark:text-zinc-400 tabular-nums">
+                          Inicio: {formatDate(contratoActivo.fecha_inicio)}
+                        </span>
+                      </div>
+                      {contratoActivo.incluye_cable && (
+                        <div className="flex items-center justify-between text-[11px] text-zinc-600 dark:text-zinc-300 pt-0.5 tabular-nums">
+                          <span className="inline-flex items-center gap-1">
+                            <Tv className="w-3 h-3 stroke-[1.75]" />
+                            Desglose con cable
                           </span>
-                        )}
-                      </div>
-                      <div className="text-[11px] text-zinc-400 dark:text-zinc-500">
-                        Inicio: {formatDate(contratoActivo.fecha_inicio)}
-                      </div>
+                          <span>
+                            {formatCurrency(montoAlquilerVigente)} + {formatCurrency(montoCableVigente)}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   ) : (
-                    <p className="mt-3 text-xs text-zinc-400 dark:text-zinc-600 italic">
+                    <p className="md:mt-3 text-xs text-zinc-400 dark:text-zinc-600 italic">
                       Sin contrato vigente asignado.
                     </p>
                   )}
