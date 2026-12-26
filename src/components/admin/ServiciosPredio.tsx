@@ -399,10 +399,11 @@ export const ServiciosPredio: React.FC = () => {
                             type="button"
                             onClick={() => marcarPagadoMutation.mutate(r)}
                             disabled={marcarPagadoMutation.isPending}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors disabled:opacity-50"
+                            title="Marcar este servicio como pagado"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-900 transition-colors disabled:opacity-50"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5 stroke-[1.75]" />
-                            Pagado
+                            Marcar pagado
                           </button>
                         )}
                         <button
