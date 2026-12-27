@@ -38,14 +38,69 @@ function sanitizeFileName(value: string): string {
 }
 
 /**
- * Genera y descarga el PDF individual de contrato de alquiler de habitacion.
+ * Abre una pestana de vista previa de forma sincrona durante el clic del usuario
+ * para evitar bloqueos de popups antes de cargar jsPDF de manera diferida.
+ */
+function openPendingPreviewWindow(): Window | null {
+  try {
+    const win = window.open('', '_blank');
+    if (win) {
+      win.document.title = 'Cargando vista previa PDF...';
+      win.document.body.style.margin = '0';
+      win.document.body.style.fontFamily = 'Inter, system-ui, sans-serif';
+      win.document.body.style.background = '#09090b';
+      win.document.body.style.color = '#e4e4e7';
+      win.document.body.style.display = 'flex';
+      win.document.body.style.alignItems = 'center';
+      win.document.body.style.justifyContent = 'center';
+      win.document.body.style.minHeight = '100vh';
+      win.document.body.style.fontSize = '13px';
+      win.document.body.textContent = 'Generando vista previa del documento PDF...';
+    }
+    return win;
+  } catch {
+    return null;
+  }
+}
+
+function presentPdfInPreview(
+  doc: {
+    setProperties: (props: { title: string }) => void;
+    output: (type: 'blob') => Blob;
+    save: (filename: string) => void;
+  },
+  fileName: string,
+  previewWindow: Window | null
+): void {
+  doc.setProperties({ title: fileName });
+  const blob = doc.output('blob');
+  const blobUrl = URL.createObjectURL(blob);
+
+  if (previewWindow && !previewWindow.closed) {
+    previewWindow.location.replace(blobUrl);
+  } else {
+    const fallbackWin = window.open(blobUrl, '_blank', 'noopener,noreferrer');
+    if (!fallbackWin) {
+      doc.save(fileName);
+    }
+  }
+
+  window.setTimeout(() => {
+    URL.revokeObjectURL(blobUrl);
+  }, 60_000);
+}
+
+/**
+ * Genera y abre en vista previa (nueva pestana) el PDF individual de contrato.
  */
 export async function descargarPdfContratoIndividual(
   contrato: Contrato & { cuartos?: Cuarto; perfiles?: Perfil },
   adminPerfil?: Perfil | null
 ): Promise<void> {
-  const { jsPDF } = await import('jspdf');
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const previewWindow = openPendingPreviewWindow();
+  try {
+    const { jsPDF } = await import('jspdf');
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
 
   const owner = resolveOwner(adminPerfil);
   const cuartoNumero = contrato.cuartos?.numero || `Cuarto ${contrato.cuarto_id}`;
@@ -194,21 +249,27 @@ export async function descargarPdfContratoIndividual(
   );
 
   const fileName = `contrato_${sanitizeFileName(cuartoNumero)}_${sanitizeFileName(inquilinoNombre)}.pdf`;
-  doc.save(fileName);
+  presentPdfInPreview(doc, fileName, previewWindow);
+  } catch (err) {
+    if (previewWindow && !previewWindow.closed) previewWindow.close();
+    throw err;
+  }
 }
 
 /**
- * Genera y descarga el PDF global con el resumen ejecutivo de todas las habitaciones activas.
+ * Genera y abre en vista previa (nueva pestana) el PDF global de habitaciones activas.
  */
 export async function descargarPdfReporteGlobal(
   cuartos: Cuarto[],
   contratosActivos: (Contrato & { cuartos?: Cuarto; perfiles?: Perfil })[],
   adminPerfil?: Perfil | null
 ): Promise<void> {
-  const { jsPDF } = await import('jspdf');
-  const { default: autoTable } = await import('jspdf-autotable');
+  const previewWindow = openPendingPreviewWindow();
+  try {
+    const { jsPDF } = await import('jspdf');
+    const { default: autoTable } = await import('jspdf-autotable');
 
-  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
   const owner = resolveOwner(adminPerfil);
 
   const totalCuartos = cuartos.length;
@@ -322,5 +383,9 @@ export async function descargarPdfReporteGlobal(
   });
 
   const fechaArchivo = new Date().toISOString().slice(0, 10);
-  doc.save(`reporte_global_alquileres_${fechaArchivo}.pdf`);
+  presentPdfInPreview(doc, `reporte_global_alquileres_${fechaArchivo}.pdf`, previewWindow);
+  } catch (err) {
+    if (previewWindow && !previewWindow.closed) previewWindow.close();
+    throw err;
+  }
 }
