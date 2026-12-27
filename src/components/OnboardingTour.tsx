@@ -1,18 +1,21 @@
 import React, { useEffect, useRef } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
+import { RolUsuario } from '../types/database';
 
 interface OnboardingTourProps {
   userId: string;
+  rol: RolUsuario;
+  hasContrato?: boolean;
   shouldRun: boolean;
   onFinish: () => void;
 }
 
 const LOCAL_STORAGE_PREFIX = 'onboarding_done_';
 
-export function hasLocalOnboardingDone(userId: string): boolean {
+export function hasLocalOnboardingDone(userId: string, rol: RolUsuario): boolean {
   if (typeof window === 'undefined') return false;
-  return localStorage.getItem(`${LOCAL_STORAGE_PREFIX}${userId}`) === '1';
+  return localStorage.getItem(`${LOCAL_STORAGE_PREFIX}${userId}_${rol}`) === '1';
 }
 
 function findVisibleSelector(selectors: string[]): string | undefined {
@@ -26,11 +29,13 @@ function findVisibleSelector(selectors: string[]): string | undefined {
 }
 
 /**
- * Recorrido guiado de 4 pasos para el primer ingreso del inquilino.
+ * Recorrido guiado interactivo adaptado al rol (ADMIN o INQUILINO).
  * Carga driver.js de forma diferida (dynamic import) para no penalizar el LCP inicial.
  */
 export const OnboardingTour: React.FC<OnboardingTourProps> = ({
   userId,
+  rol,
+  hasContrato = false,
   shouldRun,
   onFinish,
 }) => {
@@ -39,7 +44,7 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
 
   const completeMutation = useMutation({
     mutationFn: async () => {
-      localStorage.setItem(`${LOCAL_STORAGE_PREFIX}${userId}`, '1');
+      localStorage.setItem(`${LOCAL_STORAGE_PREFIX}${userId}_${rol}`, '1');
       const { error } = await supabase
         .from('perfiles')
         .update({
@@ -72,55 +77,146 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
 
         if (cancelled) return;
 
-        const pagoSelector = findVisibleSelector([
-          '[data-tour="tab-pagos-desktop"]',
-          '[data-tour="tab-pagos-mobile"]',
-        ]);
-        const incidenciaSelector = findVisibleSelector([
-          '[data-tour="tab-incidencias-desktop"]',
-          '[data-tour="tab-incidencias-mobile"]',
-        ]);
-        const resumenSelector = findVisibleSelector(['[data-tour="resumen-cuota"]']);
-        const normasSelector = findVisibleSelector(['[data-tour="resumen-normas"]']);
+        let rawSteps: { element?: string; popover: { title: string; description: string } }[] = [];
 
-        const steps = [
-          {
-            element: resumenSelector,
-            popover: {
-              title: 'Resumen de cuota y corte',
-              description:
-                'Aqui visualiza el monto mensual de su habitacion, el servicio de cable si aplica, su fecha de corte y el estado de su ultimo pago.',
+        if (rol === 'ADMIN') {
+          rawSteps = [
+            {
+              element: findVisibleSelector(['[data-tour="admin-dashboard"]']),
+              popover: {
+                title: 'Resumen financiero y servicios',
+                description:
+                  'Visualice la ocupacion, cobranza del mes, balance neto, servicios del predio (luz, agua, gas, internet, cable) y el control de autovaluo anual.',
+              },
             },
-          },
-          {
-            element: pagoSelector,
-            popover: {
-              title: 'Reportar pago por Yape',
-              description:
-                'Cuando realice su transferencia, adjunte la captura desde esta seccion. El estado quedara en revision hasta que el propietario valide el ingreso.',
+            {
+              element: findVisibleSelector([
+                '[data-tour="tab-cuartos-desktop"]',
+                '[data-tour="tab-cuartos-mobile"]',
+              ]),
+              popover: {
+                title: 'Habitaciones y estado al dia',
+                description:
+                  'Desde aqui asigna contratos, edita mensualidades, descarga contratos en PDF y verifica rapidamente que inquilino esta al dia o vencido.',
+              },
             },
-          },
-          {
-            element: incidenciaSelector,
-            popover: {
-              title: 'Reportar averias con foto',
-              description:
-                'Si detecta goteos, fallas electricas o de cerrajeria, registre el caso con una fotografia para su pronta atencion.',
+            {
+              element: findVisibleSelector([
+                '[data-tour="tab-pagos-desktop"]',
+                '[data-tour="tab-pagos-mobile"]',
+              ]),
+              popover: {
+                title: 'Pagos y comprobantes Yape',
+                description:
+                  'Revise el estado de cobranza del mes, apruebe capturas enviadas por inquilinos o registre pagos recibidos por WhatsApp adjuntando su voucher.',
+              },
             },
-          },
-          {
-            element: normasSelector,
-            popover: {
-              title: 'Normas y seguridad del predio',
-              description:
-                'Recuerde cerrar con llave la puerta principal al salir o entrar. Puede repetir esta guia cuando lo necesite desde el Centro de Ayuda.',
+            {
+              element: findVisibleSelector([
+                '[data-tour="tab-incidencias-desktop"]',
+                '[data-tour="tab-incidencias-mobile"]',
+              ]),
+              popover: {
+                title: 'Averias e incidencias',
+                description:
+                  'Gestione los desperfectos reportados con foto por los inquilinos y actualice su avance hasta marcarlos como solucionados.',
+              },
             },
-          },
-        ].filter((step) => Boolean(step.element));
+            {
+              element: findVisibleSelector([
+                '[data-tour="tab-contratos-desktop"]',
+                '[data-tour="tab-contratos-mobile"]',
+              ]),
+              popover: {
+                title: 'Contratos, cuentas y roles',
+                description:
+                  'Cree cuentas de inquilinos o administradores familiares, cambie roles, asigne claves temporales y descargue el reporte global en PDF.',
+              },
+            },
+            {
+              element: findVisibleSelector(['[data-tour="header-notifications"]']),
+              popover: {
+                title: 'Campana de notificaciones',
+                description:
+                  'Reciba avisos centralizados sobre comprobantes Yape por revisar, averias nuevas y recordatorios de autovaluo.',
+              },
+            },
+          ];
+        } else if (hasContrato) {
+          rawSteps = [
+            {
+              element: findVisibleSelector(['[data-tour="resumen-cuota"]']),
+              popover: {
+                title: 'Resumen de cuota y corte',
+                description:
+                  'Aqui visualiza el monto mensual de su habitacion, el servicio de cable si aplica, su fecha de corte y el estado de su ultimo pago.',
+              },
+            },
+            {
+              element: findVisibleSelector([
+                '[data-tour="tab-pagos-desktop"]',
+                '[data-tour="tab-pagos-mobile"]',
+              ]),
+              popover: {
+                title: 'Reportar pago por Yape',
+                description:
+                  'Cuando realice su transferencia, adjunte la captura desde esta seccion. Tambien podra consultar su historial completo y ver sus comprobantes.',
+              },
+            },
+            {
+              element: findVisibleSelector([
+                '[data-tour="tab-incidencias-desktop"]',
+                '[data-tour="tab-incidencias-mobile"]',
+              ]),
+              popover: {
+                title: 'Reportar averias con foto',
+                description:
+                  'Si detecta goteos, fallas electricas o de cerrajeria, registre el caso con una fotografia para su pronta atencion.',
+              },
+            },
+            {
+              element: findVisibleSelector(['[data-tour="resumen-normas"]']),
+              popover: {
+                title: 'Normas y seguridad del predio',
+                description:
+                  'Recuerde cerrar con llave la puerta principal al salir o entrar. Puede repetir esta guia cuando lo necesite desde el Centro de Ayuda.',
+              },
+            },
+          ];
+        } else {
+          // Inquilino nuevo que aun no tiene habitacion/contrato asignado
+          rawSteps = [
+            {
+              element: findVisibleSelector(['[data-tour="header-profile"]']),
+              popover: {
+                title: 'Complete su perfil',
+                description:
+                  'Desde este boton puede actualizar su nombre completo, DNI y numero de celular para su contrato.',
+              },
+            },
+            {
+              element: findVisibleSelector(['[data-tour="header-notifications"]']),
+              popover: {
+                title: 'Avisos y notificaciones',
+                description:
+                  'Aqui vera confirmaciones de pagos aprobados, avisos de averias y recordatorios de vencimiento.',
+              },
+            },
+            {
+              element: findVisibleSelector(['[data-tour="header-help"]']),
+              popover: {
+                title: 'Centro de Ayuda y guias',
+                description:
+                  'Consulte en cualquier momento como adjuntar pagos por Yape, reportar averias o instalar la aplicacion en su celular.',
+              },
+            },
+          ];
+        }
+
+        const steps = rawSteps.filter((step) => Boolean(step.element));
 
         if (steps.length === 0) {
           runningRef.current = false;
-          completeMutation.mutate();
           onFinish();
           return;
         }
@@ -157,7 +253,7 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
       driverInstance?.destroy();
       runningRef.current = false;
     };
-  }, [shouldRun, userId]);
+  }, [shouldRun, userId, rol, hasContrato]);
 
   return null;
 };

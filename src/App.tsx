@@ -415,10 +415,10 @@ export const App: React.FC = () => {
         open={helpOpen}
         onClose={() => setHelpOpen(false)}
         initialQuery={helpQuery}
-        canRestartTour={!esAdmin && Boolean(contratoActivo?.reglas_aceptadas)}
+        canRestartTour
         onRestartTour={() => {
           setHelpOpen(false);
-          setActiveTab('resumen');
+          setActiveTab(esAdmin ? 'cuartos' : 'resumen');
           setForceTour(true);
         }}
       />
@@ -440,19 +440,19 @@ export const App: React.FC = () => {
         />
       )}
 
-      {/* Onboarding guiado en el primer ingreso del inquilino */}
-      {!esAdmin &&
-        !perfil.debe_cambiar_contrasena &&
+      {/* Onboarding guiado en el primer ingreso (Admin e Inquilino) */}
+      {!perfil.debe_cambiar_contrasena &&
         !isPasswordRecovery &&
-        contratoActivo &&
-        contratoActivo.reglas_aceptadas && (
+        (esAdmin || !contratoActivo || contratoActivo.reglas_aceptadas) && (
         <OnboardingTour
           userId={session.user.id}
+          rol={perfil.rol}
+          hasContrato={Boolean(contratoActivo)}
           shouldRun={
             forceTour ||
             (!perfil.onboarding_completado &&
-              !hasLocalOnboardingDone(session.user.id) &&
-              activeTab === 'resumen')
+              !hasLocalOnboardingDone(session.user.id, perfil.rol) &&
+              (esAdmin ? activeTab === 'cuartos' : activeTab === 'resumen'))
           }
           onFinish={() => setForceTour(false)}
         />
@@ -464,6 +464,7 @@ export const App: React.FC = () => {
           {esAdmin ? (
             <>
               <button
+                data-tour="tab-cuartos-desktop"
                 onClick={() => setActiveTab('cuartos')}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
                   activeTab === 'cuartos'
@@ -474,6 +475,7 @@ export const App: React.FC = () => {
                 Habitaciones
               </button>
               <button
+                data-tour="tab-pagos-desktop"
                 onClick={() => setActiveTab('pagos')}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors relative ${
                   activeTab === 'pagos'
@@ -489,6 +491,7 @@ export const App: React.FC = () => {
                 )}
               </button>
               <button
+                data-tour="tab-incidencias-desktop"
                 onClick={() => setActiveTab('incidencias')}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors relative ${
                   activeTab === 'incidencias'
@@ -504,6 +507,7 @@ export const App: React.FC = () => {
                 )}
               </button>
               <button
+                data-tour="tab-contratos-desktop"
                 onClick={() => setActiveTab('contratos')}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
                   activeTab === 'contratos'

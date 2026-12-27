@@ -60,6 +60,7 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Notificaciones */}
           <button
             type="button"
+            data-tour="header-notifications"
             onClick={onOpenNotifications}
             title="Notificaciones"
             aria-label="Abrir notificaciones"
@@ -76,6 +77,7 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Mi Perfil */}
           <button
             type="button"
+            data-tour="header-profile"
             onClick={onOpenProfile}
             title="Mi Perfil"
             aria-label="Editar mi perfil"
@@ -87,6 +89,7 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Centro de Ayuda */}
           <button
             type="button"
+            data-tour="header-help"
             onClick={onOpenHelp}
             title="Centro de Ayuda"
             aria-label="Abrir Centro de Ayuda"

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
-import { Contrato, Cuarto, Perfil } from '../../types/database';
+import { Contrato, Cuarto, Perfil, RolUsuario } from '../../types/database';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { translateError } from '../../utils/errorMessages';
 import { Badge } from '../Badge';
@@ -40,6 +40,7 @@ export const ContratosAdmin: React.FC<ContratosAdminProps> = ({ adminPerfil }) =
   const [nombreInput, setNombreInput] = useState('');
   const [telefonoInput, setTelefonoInput] = useState('');
   const [dniInput, setDniInput] = useState('');
+  const [rolInput, setRolInput] = useState<RolUsuario>('INQUILINO');
   const [exportingGlobal, setExportingGlobal] = useState(false);
   const [showCrearUsuario, setShowCrearUsuario] = useState(false);
   const [filtroRolCuenta, setFiltroRolCuenta] = useState<'TODOS' | 'ADMIN' | 'INQUILINO'>('TODOS');
@@ -110,14 +111,20 @@ export const ContratosAdmin: React.FC<ContratosAdminProps> = ({ adminPerfil }) =
       if (!editingPerfil) return;
       const cleanName = nombreInput.trim();
       if (cleanName.length < 2) {
-        throw new Error('Ingrese el nombre completo del inquilino.');
+        throw new Error('Ingrese el nombre completo del usuario.');
       }
+      const esCuentaPropia = editingPerfil.id === adminPerfil?.id;
+      const rolFinal: RolUsuario = esCuentaPropia ? editingPerfil.rol : rolInput;
+      const cambioRol = rolFinal !== editingPerfil.rol;
+
       const { error } = await supabase
         .from('perfiles')
         .update({
           nombre_completo: cleanName,
           telefono: telefonoInput.trim() || null,
           dni: dniInput.trim() || null,
+          rol: rolFinal,
+          ...(cambioRol ? { onboarding_completado: false, onboarding_completado_at: null } : {}),
           updated_at: new Date().toISOString(),
         })
         .eq('id', editingPerfil.id);
@@ -137,6 +144,7 @@ export const ContratosAdmin: React.FC<ContratosAdminProps> = ({ adminPerfil }) =
     setNombreInput(perfil.nombre_completo || '');
     setTelefonoInput(perfil.telefono || '');
     setDniInput(perfil.dni || '');
+    setRolInput(perfil.rol);
   };
 
   const handleDescargarReporteGlobal = async () => {
@@ -571,6 +579,34 @@ export const ContratosAdmin: React.FC<ContratosAdminProps> = ({ adminPerfil }) =
                 placeholder="Ej. 72345678"
                 className="w-full border border-zinc-300 dark:border-zinc-700 rounded-lg px-3 py-2 text-base sm:text-xs bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-900 dark:focus:border-zinc-100"
               />
+            </div>
+
+            <div>
+              <label className="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">
+                Rol de acceso
+              </label>
+              {editingPerfil.id === adminPerfil?.id ? (
+                <div className="px-3 py-2 rounded-lg bg-zinc-100 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 text-[11px] text-zinc-500 dark:text-zinc-400">
+                  Administrador (no puede cambiar el rol de su propia cuenta activa)
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700">
+                  {(['INQUILINO', 'ADMIN'] as RolUsuario[]).map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => setRolInput(r)}
+                      className={`py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                        rolInput === r
+                          ? 'bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 shadow-xs'
+                          : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
+                      }`}
+                    >
+                      {r === 'ADMIN' ? 'Administrador' : 'Inquilino'}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="flex justify-end gap-2 pt-2 border-t border-zinc-200 dark:border-zinc-800">

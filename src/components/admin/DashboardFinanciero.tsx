@@ -203,7 +203,7 @@ export const DashboardFinanciero: React.FC<DashboardFinancieroProps> = ({ cuarto
   });
 
   return (
-    <div className="space-y-4">
+    <div data-tour="admin-dashboard" className="space-y-4">
       {/* Metricas Principales */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="glass-card p-3.5 rounded-2xl">
